@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page talks to nothing but the Ethereum endpoint you enter (connect-src https:).
+     Only the page's own script runs (its SHA-256 is pinned below at build time);
+     ajv in @witnium/chain-verify compiles its schemas at run time ('unsafe-eval'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'SCRIPT_HASH' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src https:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Verify a Witnium Chain verification pack</title>
+<style>
+:root { --ink:#111; --muted:#5b5b66; --line:#e4e4ea; --soft:#f5f5f8; --ok:#0b7a3e; --okbg:#e8f6ee; --bad:#b42318; --badbg:#fdecea; --warn:#8a5a00; --warnbg:#fff6e0; --accent:#2f4bff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin:0; font:16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fff; }
+main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+h1 { font: 600 40px/1.1 Georgia, "Times New Roman", serif; letter-spacing:-0.01em; margin: 0 0 12px; }
+h2 { margin:0 0 6px; font-size: 22px; }
+h3 { font-size: 17px; margin: 0 0 8px; display:flex; align-items:center; gap:10px; }
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; }
+.lead { color: var(--muted); font-size: 18px; margin: 0 0 32px; }
+.label { font: 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 32px 0 10px; }
+.zones { display:grid; grid-template-columns: 1fr; gap: 16px; }
+.zone { border: 2px dashed var(--line); border-radius: 14px; padding: 22px; cursor: pointer; background: var(--soft); min-height: 120px; }
+.zone:focus, .zone:hover, .zone.over { border-color: var(--accent); outline: none; }
+.zone h3 { margin-bottom: 4px; }
+.zone .status { font-size: 14px; color: var(--muted); margin-top: 10px; word-break: break-all; }
+input[type=file] { display:none; }
+label { display:block; font-weight: 600; font-size: 14px; margin: 16px 0 6px; }
+input[type=text], input[type=url] { width:100%; padding: 10px 12px; border:1px solid var(--line); border-radius: 10px; font: 14px ui-monospace, Menlo, monospace; }
+.named { background: var(--soft); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+.named dl { margin: 8px 0; }
+.chips { display:flex; flex-wrap: wrap; gap: 6px; align-items:center; margin-top: 6px; }
+.chip, .secondary { border:1px solid var(--line); background:#fff; border-radius: 999px; padding: 4px 10px; font: 13px ui-monospace, Menlo, monospace; cursor:pointer; }
+.chip:hover, .secondary:hover { border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 13px; }
+.primary { margin-top: 28px; background: var(--ink); color:#fff; border:0; border-radius: 999px; padding: 12px 28px; font-size: 16px; font-weight: 600; cursor:pointer; }
+.primary:disabled { background: #c9c9d1; cursor: not-allowed; }
+#result { margin-top: 40px; }
+.banner { border-radius: 14px; padding: 20px 22px; }
+.banner.verified { background: var(--okbg); color: var(--ok); }
+.banner.invalid { background: var(--badbg); color: var(--bad); }
+.banner.inconclusive { background: var(--warnbg); color: var(--warn); }
+.banner p { margin: 0; color: var(--ink); }
+.banner .reason { margin-top: 8px; }
+.headline { font: 600 26px/1.3 Georgia, serif; margin: 28px 0 6px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.step, .rests, .how { border-top: 1px solid var(--line); padding: 22px 0 6px; }
+.step .n { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background: var(--soft); font-size: 13px; }
+.step .ok { color: var(--ok); }
+dl { margin: 12px 0; }
+.row { display:grid; grid-template-columns: 200px 1fr; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+dt { color: var(--muted); }
+dd { margin: 0; word-break: break-word; }
+.note { color: var(--muted); font-size: 14px; }
+.bad { color: var(--bad); }
+pre { background: var(--soft); padding: 14px; border-radius: 10px; overflow:auto; max-height: 480px; }
+footer { margin-top: 56px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+.actions { margin-top: 24px; display:flex; gap: 10px; }
+@media (max-width: 640px) { .row { grid-template-columns: 1fr; gap: 2px; } h1 { font-size: 30px; } }
+@media print {
+  .no-print, .zones, #setup { display:none !important; }
+  main { padding: 0; max-width: none; }
+  details { display: none; }
+  .step, .rests, .how { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="no-print">
+    <p class="label">Witnium Chain · verification pack verifier</p>
+    <h1>Check the evidence yourself.</h1>
+    <p class="lead">Drop in a Witnium Chain verification pack. This page checks it here, in your browser: nothing is uploaded, and Witnium is not involved. The only network access is reading Ethereum through the endpoint you choose.</p>
+  </div>
+
+  <div id="setup">
+    <div class="zones">
+      <div class="zone" id="pack-zone" tabindex="0" role="button" aria-label="Choose the verification pack">
+        <h3>1 · The verification pack</h3>
+        <div class="hint">The .json file with the witness’s evidence</div>
+        <div class="status" id="pack-status">Drop it here, or click to choose.</div>
+        <input type="file" id="pack-input" accept=".json,application/json">
+      </div>
+    </div>
+
+    <div id="pins" hidden>
+      <p class="label">2 · Your registry</p>
+      <p class="hint">Enter the registry address from your own records, not from the pack: the check proves the witness is on it. The pack names:</p>
+      <div class="named">
+        <dl>
+          <div class="row"><dt>Witness</dt><dd><code id="named-witness"></code></dd></div>
+          <div class="row"><dt>Registry</dt><dd><code id="named-registry"></code></dd></div>
+        </dl>
+        <button type="button" class="secondary" id="use-named">Use this registry (the result will say so)</button>
+      </div>
+      <label for="registry">Registry address on Witnium Chain</label>
+      <input type="text" id="registry" autocomplete="off" spellcheck="false" placeholder="0x…">
+
+      <p class="label">3 · Ethereum</p>
+      <p class="hint">The anchor is checked on Ethereum through an RPC endpoint of your choice. It must allow eth_getLogs over 10,000-block ranges; many free endpoints refuse that or limit it now and then (then just try again). The report shows only the endpoint’s host name, never its full address.</p>
+      <div id="rpcs"></div>
+
+      <button type="button" class="primary" id="verify" disabled>Verify</button>
+    </div>
+  </div>
+
+  <div id="result" aria-live="polite"></div>
+  <div class="actions no-print" id="actions" hidden><button type="button" class="secondary" id="print">Print or save as PDF</button></div>
+
+  <footer><span id="build" class="mono"></span><br>The same checks run on the command line with <code>npx @witnium/chain-verify</code>.</footer>
+</main>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

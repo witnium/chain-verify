@@ -1,0 +1,17 @@
+[
+ {
+  "chainId": 1,
+  "contract": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+  "id": 1,
+  "finalized": true,
+  "onChain": {
+   "merkleRoot": "0x4f721f8625cdd1382863ee154a9621490648ff0f02cf159ca36ff061cd99ace7",
+   "besuBlockHash": "0xb29fe39726a236da2a46b963a88e510ddbad2854a353b99d3202b0f99bfc385c",
+   "besuBlockNumber": 5,
+   "periodStart": 1777593600,
+   "periodEnd": 1777680000,
+   "witnessCount": 1,
+   "createdAt": 1777683600
+  }
+ }
+]

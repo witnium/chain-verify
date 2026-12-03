@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Package and page
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+
+      # The package (repository root).
+      - name: Install (package)
+        run: npm ci
+      - name: Typecheck (package)
+        run: npm run typecheck
+      - name: Test (package)
+        run: npm test
+      - name: Build (package)
+        run: npm run build
+      - name: Test the build (package)
+        run: npm run test:dist
+      - name: Audit runtime dependencies (package)
+        run: npm audit --omit=dev
+
+      # The page (web/), built against the package's dist/ from this commit.
+      - name: Install (page)
+        working-directory: web
+        run: npm ci
+      - name: Typecheck (page)
+        working-directory: web
+        run: npm run typecheck
+      - name: Test (page)
+        working-directory: web
+        run: npm test
+      - name: Build (page)
+        working-directory: web
+        run: npm run build
+      - name: Audit runtime dependencies (page)
+        working-directory: web
+        run: npm audit --omit=dev
+
+  # Supply-chain quarantine: every version resolved in a lockfile must have
+  # been on the npm registry for at least 14 days (scripts/check-lockfile-age.mjs).
+  lockfile-release-age:
+    name: Lockfile release age (14 days)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The base commit's lockfiles prove each security exception's `from`.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Check both lockfiles
+        run: |
+          # A trusted base, never a commit of the change under test: the PR
+          # base; for a push to the default branch, the commit before it;
+          # otherwise the merge-base with the default branch (none for the
+          # first commit, which then needs no base: it has no exceptions).
+          if [ -n "$PR_BASE" ]; then
+            LOCKFILE_BASE="$PR_BASE"
+          elif [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ] && [ -n "$PUSH_BEFORE" ] \
+            && [ "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            LOCKFILE_BASE="$PUSH_BEFORE"
+          else
+            LOCKFILE_BASE="$(git merge-base HEAD "origin/$DEFAULT_BRANCH" || true)"
+          fi
+          export LOCKFILE_BASE
+          node scripts/check-lockfile-age.mjs package-lock.json web/package-lock.json
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # Authenticates the GitHub lookups of security-exceptions.json.
+          GITHUB_TOKEN: ${{ github.token }}

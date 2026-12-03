@@ -1,0 +1,106 @@
+{
+  "issuers": [
+    {
+      "publicKey": "0xee9f1a98a9724b5572bb50961d902a8040aca9f7f16a3fea480da6cb2eedf2bb",
+      "role": "current"
+    }
+  ],
+  "identityAttesters": [
+    {
+      "publicKey": "0xd48a8107f4892369d09c85b79a887796be2f4b7560b152737d5f6e96262db1d5",
+      "role": "current"
+    }
+  ],
+  "besu": {
+    "chainId": 2360,
+    "genesisHash": "0xdb960ff784c8c9a031ac834dc6221eb85de7af11c5935b14f89b1ffd6c603c22",
+    "genesisValidators": [
+      "0x3e83c05e02f4dba3ed4eb50e038f65d9d1d59cfb",
+      "0x61333eaa3eeb678a2a941f602e2518b0ca88e259",
+      "0xa221875b3fc703304cf23bee9aa013e280ba093c",
+      "0xe31541ba98d9a479d8fa9422e22960cd90e6e4e7"
+    ]
+  },
+  "registryCode": [
+    {
+      "registryVersion": 2,
+      "initCodeHash": "0x0cebf8545d676612b95f7bdc19268e93b64bf180319f556856f0e621e34de8db",
+      "initCodeLength": 2726
+    },
+    {
+      "registryVersion": 2,
+      "initCodeHash": "0x3473a4b0d3b3f3c750d50b9e7280f60e928a6adc96a7bda85010a9206998c132",
+      "initCodeLength": 2711
+    },
+    {
+      "registryVersion": 2,
+      "initCodeHash": "0xcac5425f1b02568dedcbfa37f547ce3ff19e7c42b759f1bac10fb77090de6e04",
+      "initCodeLength": 2711
+    },
+    {
+      "registryVersion": 3,
+      "initCodeHash": "0x0d44cdca88b962ee2a91653f7bd15f685a0f90b9300dd7f8b1346d0d620169a7",
+      "initCodeLength": 8492
+    },
+    {
+      "registryVersion": 3,
+      "initCodeHash": "0x86bb16e3a8021eae64a2027ed2186a60533c5b613da21e550946844758e6a6fe",
+      "initCodeLength": 8507
+    },
+    {
+      "registryVersion": 4,
+      "initCodeHash": "0xa10a3451830b18f33850d9d2f5861ddae310778953fa205c1eb8dfb6b172416a",
+      "initCodeLength": 8810
+    },
+    {
+      "registryVersion": 4,
+      "initCodeHash": "0xe12e8006c9afaa39982e95ddcdbb1750eda7a6010d325acb4986a3248112470d",
+      "initCodeLength": 8830
+    },
+    {
+      "registryVersion": 5,
+      "initCodeHash": "0x3dcb63577a07aed4037d33bf96bb17ee8460375efd7556f305c200822286fab4",
+      "initCodeLength": 9655
+    },
+    {
+      "registryVersion": 5,
+      "initCodeHash": "0x6594eb495f09930a7df5e79cdc23d5e7f0c68a034437283dee6a47facfacb645",
+      "initCodeLength": 9655
+    },
+    {
+      "registryVersion": 5,
+      "initCodeHash": "0xabf0424926dc76d074eb521c9fa7a5fbcdca10db3c7699de968c2dc9cba61046",
+      "initCodeLength": 9632
+    }
+  ],
+  "anchors": [
+    {
+      "chainId": 1,
+      "contract": "0x1adbb5526155b949bf6f22210d1c07f710fe2a6b",
+      "kind": "chain-anchor-v3",
+      "historyFromAnchorId": null,
+      "fromBlock": 26534572
+    },
+    {
+      "chainId": 1,
+      "contract": "0x4bc632ac509f1b77b24f2404760c31c357367522",
+      "kind": "chain-anchor-v2",
+      "historyFromAnchorId": 1,
+      "fromBlock": 26414008
+    },
+    {
+      "chainId": 11155111,
+      "contract": "0xaf87fa82b7413e1111c06c216f1d8d145f1c51ac",
+      "kind": "chain-anchor-v2",
+      "historyFromAnchorId": 1,
+      "fromBlock": 11951658
+    },
+    {
+      "chainId": 11155111,
+      "contract": "0x18783b57028eccd90abae2c29830ef4aa419faf8",
+      "kind": "chain-anchor-v1",
+      "historyFromAnchorId": null,
+      "fromBlock": null
+    }
+  ]
+}

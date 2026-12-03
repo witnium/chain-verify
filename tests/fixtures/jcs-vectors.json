@@ -1,0 +1,466 @@
+{
+  "description": "Shared RFC 8785 (JCS) + I-JSON test vectors. Witnium's canonicalizer copies are all tested against these vectors. \"input\" is JSON text; an object of exactly {\"$special\": tag} stands for a non-JSON value (undefined, NaN, Infinity, -Infinity, bigint, function, symbol, date, map, bytes, symbol-key, hole, array-subclass, array-extra-prop, array-symbol-key, cycle-object, cycle-array) that a harness constructs in its own language and may skip if the language cannot express it. Valid cases: canonical output must equal \"expected\" (UTF-8). Invalid cases: canonicalization must fail; \"code\" and \"path\" (RFC 6901 pointer) name the reason and location. Duplicate object keys are out of scope.",
+  "version": 1,
+  "valid": [
+    {
+      "name": "null",
+      "input": "null",
+      "expected": "null"
+    },
+    {
+      "name": "true",
+      "input": "true",
+      "expected": "true"
+    },
+    {
+      "name": "false",
+      "input": "false",
+      "expected": "false"
+    },
+    {
+      "name": "empty object",
+      "input": "{}",
+      "expected": "{}"
+    },
+    {
+      "name": "empty array",
+      "input": "[]",
+      "expected": "[]"
+    },
+    {
+      "name": "empty string",
+      "input": "\"\"",
+      "expected": "\"\""
+    },
+    {
+      "name": "zero",
+      "input": "0",
+      "expected": "0"
+    },
+    {
+      "name": "negative zero",
+      "input": "-0",
+      "expected": "0"
+    },
+    {
+      "name": "negative zero float",
+      "input": "-0.0",
+      "expected": "0"
+    },
+    {
+      "name": "integer",
+      "input": "1700000000",
+      "expected": "1700000000"
+    },
+    {
+      "name": "negative integer",
+      "input": "-42",
+      "expected": "-42"
+    },
+    {
+      "name": "max safe integer",
+      "input": "9007199254740991",
+      "expected": "9007199254740991"
+    },
+    {
+      "name": "min safe integer",
+      "input": "-9007199254740991",
+      "expected": "-9007199254740991"
+    },
+    {
+      "name": "2^53",
+      "input": "9007199254740992",
+      "expected": "9007199254740992"
+    },
+    {
+      "name": "2^53 + 1 rounds to even",
+      "input": "9007199254740993",
+      "expected": "9007199254740992"
+    },
+    {
+      "name": "largest double",
+      "input": "1.7976931348623157e308",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "name": "smallest denormal",
+      "input": "5e-324",
+      "expected": "5e-324"
+    },
+    {
+      "name": "negative smallest denormal",
+      "input": "-5e-324",
+      "expected": "-5e-324"
+    },
+    {
+      "name": "smallest normal",
+      "input": "2.2250738585072014e-308",
+      "expected": "2.2250738585072014e-308"
+    },
+    {
+      "name": "trailing zero fraction",
+      "input": "4.50",
+      "expected": "4.5"
+    },
+    {
+      "name": "fraction 0.002",
+      "input": "2e-3",
+      "expected": "0.002"
+    },
+    {
+      "name": "fraction 1e-6 stays fixed",
+      "input": "0.000001",
+      "expected": "0.000001"
+    },
+    {
+      "name": "fraction 1e-7 goes exponent",
+      "input": "0.0000001",
+      "expected": "1e-7"
+    },
+    {
+      "name": "1e20 stays fixed",
+      "input": "1e20",
+      "expected": "100000000000000000000"
+    },
+    {
+      "name": "1e21 goes exponent",
+      "input": "1e21",
+      "expected": "1e+21"
+    },
+    {
+      "name": "1e23",
+      "input": "1E23",
+      "expected": "1e+23"
+    },
+    {
+      "name": "1e30",
+      "input": "1E30",
+      "expected": "1e+30"
+    },
+    {
+      "name": "large fixed",
+      "input": "295147905179352830000",
+      "expected": "295147905179352830000"
+    },
+    {
+      "name": "rounding 333333333.33333329",
+      "input": "333333333.33333329",
+      "expected": "333333333.3333333"
+    },
+    {
+      "name": "tiny 1e-27",
+      "input": "0.000000000000000000000000001",
+      "expected": "1e-27"
+    },
+    {
+      "name": "pi",
+      "input": "3.141592653589793",
+      "expected": "3.141592653589793"
+    },
+    {
+      "name": "0.1",
+      "input": "0.1",
+      "expected": "0.1"
+    },
+    {
+      "name": "unix seconds float",
+      "input": "1700000000.5",
+      "expected": "1700000000.5"
+    },
+    {
+      "name": "ascii string",
+      "input": "\"hello\"",
+      "expected": "\"hello\""
+    },
+    {
+      "name": "quote and backslash",
+      "input": "\"a\\\"b\\\\c\"",
+      "expected": "\"a\\\"b\\\\c\""
+    },
+    {
+      "name": "short escapes",
+      "input": "\"\\b\\t\\n\\f\\r\"",
+      "expected": "\"\\b\\t\\n\\f\\r\""
+    },
+    {
+      "name": "other C0 controls",
+      "input": "\"\\u0000\\u0001\\u000b\\u000e\\u001f\"",
+      "expected": "\"\\u0000\\u0001\\u000b\\u000e\\u001f\""
+    },
+    {
+      "name": "DEL is not escaped",
+      "input": "\"\\u007f\"",
+      "expected": "\"\""
+    },
+    {
+      "name": "solidus is not escaped",
+      "input": "\"\\/https://x.y/z\"",
+      "expected": "\"/https://x.y/z\""
+    },
+    {
+      "name": "latin-1 and BMP literal",
+      "input": "\"caf\\u00e9 \\u20ac \\u2028\\u2029\"",
+      "expected": "\"café €   \""
+    },
+    {
+      "name": "BMP edge U+FFFF and U+FFFD",
+      "input": "\"\\uffff\\ufffd\"",
+      "expected": "\"￿�\""
+    },
+    {
+      "name": "astral pair emoji",
+      "input": "\"\\ud83d\\ude00\"",
+      "expected": "\"😀\""
+    },
+    {
+      "name": "astral pair edges",
+      "input": "\"\\ud800\\udc00\\udbff\\udfff\"",
+      "expected": "\"𐀀􏿿\""
+    },
+    {
+      "name": "mixed astral and controls",
+      "input": "\"a\\ud834\\udd1e\\n\\ud83d\\ude00z\"",
+      "expected": "\"a𝄞\\n😀z\""
+    },
+    {
+      "name": "RFC 8785 3.2.2 example",
+      "input": "{\"numbers\":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],\"string\":\"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\",\"literals\":[null,true,false]}",
+      "expected": "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}"
+    },
+    {
+      "name": "RFC 8785 3.2.3 sort is UTF-16 code units",
+      "input": "{\"\\u20ac\":\"Euro Sign\",\"\\r\":\"Carriage Return\",\"\\ufb33\":\"Hebrew Letter Dalet With Dagesh\",\"1\":\"One\",\"\\ud83d\\ude00\":\"Emoji: Grinning Face\",\"\\u0080\":\"Control\",\"\\u00f6\":\"Latin Small Letter O With Diaeresis\"}",
+      "expected": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}"
+    },
+    {
+      "name": "uppercase sorts before lowercase",
+      "input": "{\"b\":1,\"a\":2,\"B\":3,\"A\":4}",
+      "expected": "{\"A\":4,\"B\":3,\"a\":2,\"b\":1}"
+    },
+    {
+      "name": "prefix keys",
+      "input": "{\"ab\":1,\"a\":2,\"\":3,\"abc\":4}",
+      "expected": "{\"\":3,\"a\":2,\"ab\":1,\"abc\":4}"
+    },
+    {
+      "name": "numeric-like keys sort as strings",
+      "input": "{\"10\":1,\"9\":2,\"1\":3,\"01\":4}",
+      "expected": "{\"01\":4,\"1\":3,\"10\":1,\"9\":2}"
+    },
+    {
+      "name": "escaped keys",
+      "input": "{\"a\\\"b\":1,\"a\\\\b\":2,\"a\\nb\":3,\"a\\u0000\":4}",
+      "expected": "{\"a\\u0000\":4,\"a\\nb\":3,\"a\\\"b\":1,\"a\\\\b\":2}"
+    },
+    {
+      "name": "astral vs high BMP key",
+      "input": "{\"\\uffff\":1,\"\\ud800\\udc00\":2}",
+      "expected": "{\"𐀀\":2,\"￿\":1}"
+    },
+    {
+      "name": "array order preserved",
+      "input": "[3,1,2,\"b\",\"a\"]",
+      "expected": "[3,1,2,\"b\",\"a\"]"
+    },
+    {
+      "name": "mixed array",
+      "input": "[1,\"two\",null,true,{\"z\":1,\"a\":[]}]",
+      "expected": "[1,\"two\",null,true,{\"a\":[],\"z\":1}]"
+    },
+    {
+      "name": "deep nesting",
+      "input": "{\"z\":{\"y\":{\"x\":[[[{\"b\":null,\"a\":[{}]}]]]}},\"a\":0}",
+      "expected": "{\"a\":0,\"z\":{\"y\":{\"x\":[[[{\"a\":[{}],\"b\":null}]]]}}}"
+    },
+    {
+      "name": "whitespace in input is dropped",
+      "input": " { \"b\" : [ 1 , 2 ] ,\n \"a\" : { } } ",
+      "expected": "{\"a\":{},\"b\":[1,2]}"
+    },
+    {
+      "name": "accounts identity attestation body",
+      "input": "{\"pubkey\":\"0xc8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8\",\"userId\":\"db87e544-1b0c-4c55-9a3e-6c1f7c1e9a01\",\"orgId\":\"0f04a74d-5a2e-4b8f-8c1d-2e3f4a5b6c7d\",\"contractAddress\":\"0xafafafafafafafafafafafafafafafafafafafaf\",\"purpose\":\"user-permanent\",\"validFromBlock\":1547067,\"validUntilBlock\":null,\"oauthGrantId\":null,\"oauthClientId\":null,\"issuedAt\":\"2026-05-20T08:15:30.123Z\",\"attesterPubkey\":\"0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a\"}",
+      "expected": "{\"attesterPubkey\":\"0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a\",\"contractAddress\":\"0xafafafafafafafafafafafafafafafafafafafaf\",\"issuedAt\":\"2026-05-20T08:15:30.123Z\",\"oauthClientId\":null,\"oauthGrantId\":null,\"orgId\":\"0f04a74d-5a2e-4b8f-8c1d-2e3f4a5b6c7d\",\"pubkey\":\"0xc8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8\",\"purpose\":\"user-permanent\",\"userId\":\"db87e544-1b0c-4c55-9a3e-6c1f7c1e9a01\",\"validFromBlock\":1547067,\"validUntilBlock\":null}"
+    },
+    {
+      "name": "chain-api v1.1 pack body",
+      "input": "{\"packVersion\":\"1.1\",\"pending\":false,\"witness\":{\"witnessId\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dataId\":\"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"contractAddress\":\"0xcccccccccccccccccccccccccccccccccccccccc\",\"contractVersion\":5,\"chainTimestamp\":1700000000,\"blockNumber\":12345,\"userTimestamp\":\"2026-05-19T10:00:00Z\",\"nonce\":\"0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"metadataCommitment\":\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"revealAfter\":0,\"previousWitnessId\":null,\"signers\":[{\"pubKey\":\"0x0101010101010101010101010101010101010101010101010101010101010101\",\"sigR\":\"0x0202020202020202020202020202020202020202020202020202020202020202\",\"sigS\":\"0x0303030303030303030303030303030303030303030303030303030303030303\"}],\"canonicalPayloadBytes\":\"aGVsbG8=\",\"drandRound\":4242424,\"tlockCiphertext\":\"YWdlLWVuY3J5cHRpb24ub3JnL3Yx\"},\"signingKeyHistory\":[{\"publicKey\":\"0x0101010101010101010101010101010101010101010101010101010101010101\",\"addedAt\":1699990000,\"revokedAt\":null,\"contractAddress\":\"0xcccccccccccccccccccccccccccccccccccccccc\"}],\"anchor\":{\"leafFormat\":\"witnium-anchor-v2\",\"anchorId\":17,\"periodStart\":1699920000,\"periodEnd\":1700006400,\"merkleRoot\":\"0x1010101010101010101010101010101010101010101010101010101010101010\",\"witnessCount\":3,\"besuBlockNumber\":1547100,\"besuBlockHash\":\"0x1111111111111111111111111111111111111111111111111111111111111111\",\"ethereumTxHash\":\"0x1212121212121212121212121212121212121212121212121212121212121212\",\"ethereumChainId\":11155111,\"ethereumContractAddress\":\"0x1313131313131313131313131313131313131313\",\"merkleProof\":{\"domainSeparation\":\"v2\",\"leaf\":\"0x1414141414141414141414141414141414141414141414141414141414141414\",\"witnessRecordCommitment\":\"0x1515151515151515151515151515151515151515151515151515151515151515\",\"proof\":[\"0x1616161616161616161616161616161616161616161616161616161616161616\",\"0x1717171717171717171717171717171717171717171717171717171717171717\"],\"positions\":[true,false]}},\"drand\":null,\"methodology\":{\"statementVersion\":\"1.0\",\"statementSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"statement\":\"A passing verification claims that…\\n\\\"quoted\\\"\\tand\\\\slashed\"},\"identityAttestations\":[{\"pubkey\":\"0xc8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8\",\"userId\":\"db87e544-1b0c-4c55-9a3e-6c1f7c1e9a01\",\"orgId\":\"0f04a74d-5a2e-4b8f-8c1d-2e3f4a5b6c7d\",\"contractAddress\":\"0xafafafafafafafafafafafafafafafafafafafaf\",\"purpose\":\"user-permanent\",\"validFromBlock\":1547067,\"validUntilBlock\":null,\"oauthGrantId\":null,\"oauthClientId\":null,\"issuedAt\":\"2026-05-20T08:15:30.123Z\",\"attesterPubkey\":\"0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a\",\"signature\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}]}",
+      "expected": "{\"anchor\":{\"anchorId\":17,\"besuBlockHash\":\"0x1111111111111111111111111111111111111111111111111111111111111111\",\"besuBlockNumber\":1547100,\"ethereumChainId\":11155111,\"ethereumContractAddress\":\"0x1313131313131313131313131313131313131313\",\"ethereumTxHash\":\"0x1212121212121212121212121212121212121212121212121212121212121212\",\"leafFormat\":\"witnium-anchor-v2\",\"merkleProof\":{\"domainSeparation\":\"v2\",\"leaf\":\"0x1414141414141414141414141414141414141414141414141414141414141414\",\"positions\":[true,false],\"proof\":[\"0x1616161616161616161616161616161616161616161616161616161616161616\",\"0x1717171717171717171717171717171717171717171717171717171717171717\"],\"witnessRecordCommitment\":\"0x1515151515151515151515151515151515151515151515151515151515151515\"},\"merkleRoot\":\"0x1010101010101010101010101010101010101010101010101010101010101010\",\"periodEnd\":1700006400,\"periodStart\":1699920000,\"witnessCount\":3},\"drand\":null,\"identityAttestations\":[{\"attesterPubkey\":\"0x7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a\",\"contractAddress\":\"0xafafafafafafafafafafafafafafafafafafafaf\",\"issuedAt\":\"2026-05-20T08:15:30.123Z\",\"oauthClientId\":null,\"oauthGrantId\":null,\"orgId\":\"0f04a74d-5a2e-4b8f-8c1d-2e3f4a5b6c7d\",\"pubkey\":\"0xc8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8\",\"purpose\":\"user-permanent\",\"signature\":\"0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"userId\":\"db87e544-1b0c-4c55-9a3e-6c1f7c1e9a01\",\"validFromBlock\":1547067,\"validUntilBlock\":null}],\"methodology\":{\"statement\":\"A passing verification claims that…\\n\\\"quoted\\\"\\tand\\\\slashed\",\"statementSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"statementVersion\":\"1.0\"},\"packVersion\":\"1.1\",\"pending\":false,\"signingKeyHistory\":[{\"addedAt\":1699990000,\"contractAddress\":\"0xcccccccccccccccccccccccccccccccccccccccc\",\"publicKey\":\"0x0101010101010101010101010101010101010101010101010101010101010101\",\"revokedAt\":null}],\"witness\":{\"blockNumber\":12345,\"canonicalPayloadBytes\":\"aGVsbG8=\",\"chainTimestamp\":1700000000,\"contractAddress\":\"0xcccccccccccccccccccccccccccccccccccccccc\",\"contractVersion\":5,\"dataId\":\"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"drandRound\":4242424,\"metadataCommitment\":\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"nonce\":\"0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"previousWitnessId\":null,\"revealAfter\":0,\"signers\":[{\"pubKey\":\"0x0101010101010101010101010101010101010101010101010101010101010101\",\"sigR\":\"0x0202020202020202020202020202020202020202020202020202020202020202\",\"sigS\":\"0x0303030303030303030303030303030303030303030303030303030303030303\"}],\"tlockCiphertext\":\"YWdlLWVuY3J5cHRpb24ub3JnL3Yx\",\"userTimestamp\":\"2026-05-19T10:00:00Z\",\"witnessId\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+    },
+    {
+      "name": "v4 intent payload shape",
+      "input": "{\"dataId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"userTimestamp\":\"\",\"nonce\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"previousWitnessId\":null,\"requiredSigners\":[\"0101010101010101010101010101010101010101010101010101010101010101\",\"0202020202020202020202020202020202020202020202020202020202020202\"]}",
+      "expected": "{\"dataId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nonce\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"previousWitnessId\":null,\"requiredSigners\":[\"0101010101010101010101010101010101010101010101010101010101010101\",\"0202020202020202020202020202020202020202020202020202020202020202\"],\"userTimestamp\":\"\"}"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "lone high surrogate",
+      "input": "\"\\ud800\"",
+      "code": "lone_surrogate",
+      "path": ""
+    },
+    {
+      "name": "lone low surrogate",
+      "input": "\"a\\udc00b\"",
+      "code": "lone_surrogate",
+      "path": ""
+    },
+    {
+      "name": "high surrogate at end",
+      "input": "\"x\\ud83d\"",
+      "code": "lone_surrogate",
+      "path": ""
+    },
+    {
+      "name": "reversed pair",
+      "input": "\"\\ude00\\ud83d\"",
+      "code": "lone_surrogate",
+      "path": ""
+    },
+    {
+      "name": "high then high",
+      "input": "\"\\ud83d\\ud83d\\ude00\"",
+      "code": "lone_surrogate",
+      "path": ""
+    },
+    {
+      "name": "lone surrogate in member value",
+      "input": "{\"a\":{\"b\":\"\\udfff\"}}",
+      "code": "lone_surrogate",
+      "path": "/a/b"
+    },
+    {
+      "name": "lone surrogate in array element",
+      "input": "[\"ok\",[\"\\ud800x\"]]",
+      "code": "lone_surrogate",
+      "path": "/1/0"
+    },
+    {
+      "name": "lone surrogate in key",
+      "input": "{\"k\\ud800\":1}",
+      "code": "lone_surrogate",
+      "path": "/k\ud800"
+    },
+    {
+      "name": "pointer escaping in path",
+      "input": "{\"a/b\":{\"c~d\":\"\\udc00\"}}",
+      "code": "lone_surrogate",
+      "path": "/a~1b/c~0d"
+    },
+    {
+      "name": "undefined at root",
+      "input": "{\"$special\":\"undefined\"}",
+      "code": "undefined",
+      "path": ""
+    },
+    {
+      "name": "undefined member",
+      "input": "{\"a\":1,\"b\":{\"$special\":\"undefined\"}}",
+      "code": "undefined",
+      "path": "/b"
+    },
+    {
+      "name": "undefined array element",
+      "input": "[1,{\"$special\":\"undefined\"}]",
+      "code": "undefined",
+      "path": "/1"
+    },
+    {
+      "name": "NaN",
+      "input": "{\"n\":{\"$special\":\"NaN\"}}",
+      "code": "non_finite_number",
+      "path": "/n"
+    },
+    {
+      "name": "Infinity",
+      "input": "[{\"$special\":\"Infinity\"}]",
+      "code": "non_finite_number",
+      "path": "/0"
+    },
+    {
+      "name": "-Infinity",
+      "input": "{\"$special\":\"-Infinity\"}",
+      "code": "non_finite_number",
+      "path": ""
+    },
+    {
+      "name": "bigint",
+      "input": "{\"v\":{\"$special\":\"bigint\"}}",
+      "code": "unsupported_type",
+      "path": "/v"
+    },
+    {
+      "name": "function",
+      "input": "{\"f\":{\"$special\":\"function\"}}",
+      "code": "unsupported_type",
+      "path": "/f"
+    },
+    {
+      "name": "symbol value",
+      "input": "{\"s\":{\"$special\":\"symbol\"}}",
+      "code": "unsupported_type",
+      "path": "/s"
+    },
+    {
+      "name": "Date object",
+      "input": "{\"d\":{\"$special\":\"date\"}}",
+      "code": "non_plain_object",
+      "path": "/d"
+    },
+    {
+      "name": "Map object",
+      "input": "{\"m\":{\"$special\":\"map\"}}",
+      "code": "non_plain_object",
+      "path": "/m"
+    },
+    {
+      "name": "byte array",
+      "input": "{\"b\":{\"$special\":\"bytes\"}}",
+      "code": "non_plain_object",
+      "path": "/b"
+    },
+    {
+      "name": "symbol-keyed property",
+      "input": "{\"o\":{\"$special\":\"symbol-key\"}}",
+      "code": "symbol_key",
+      "path": "/o"
+    },
+    {
+      "name": "sparse array hole",
+      "input": "[0,{\"$special\":\"hole\"},2]",
+      "code": "sparse_array",
+      "path": "/1"
+    },
+    {
+      "name": "array subclass",
+      "input": "{\"a\":{\"$special\":\"array-subclass\"}}",
+      "code": "non_plain_object",
+      "path": "/a"
+    },
+    {
+      "name": "array with extra property",
+      "input": "[{\"$special\":\"array-extra-prop\"}]",
+      "code": "non_plain_object",
+      "path": "/0"
+    },
+    {
+      "name": "array with symbol key",
+      "input": "{\"a\":{\"$special\":\"array-symbol-key\"}}",
+      "code": "symbol_key",
+      "path": "/a"
+    },
+    {
+      "name": "object cycle",
+      "input": "{\"c\":{\"$special\":\"cycle-object\"}}",
+      "code": "cycle",
+      "path": "/c/self"
+    },
+    {
+      "name": "array cycle",
+      "input": "[{\"$special\":\"cycle-array\"}]",
+      "code": "cycle",
+      "path": "/0/1"
+    }
+  ]
+}

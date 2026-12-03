@@ -1,0 +1,53 @@
+{
+  "name": "@witnium/chain-verify",
+  "version": "1.4.3",
+  "description": "Independent verifier for Witnium verification packs 2.0, 2.2 (owner custody) and 2.3 (ChainAnchorV3): Besu evidence with QBFT seals, Merkle-Patricia proofs, the anchored validator history and Ethereum anchors read through your own RPC.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "witnium-chain-verify": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:dist": "vitest run --config vitest.dist.config.mts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run test:dist"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "4.1.12",
+    "ethers": "6.17.0",
+    "esbuild": "0.27.7",
+    "@noble/curves": "1.2.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/witnium/chain-verify.git"
+  },
+  "homepage": "https://github.com/witnium/chain-verify#readme",
+  "bugs": {
+    "url": "https://github.com/witnium/chain-verify/issues"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SPEC.md",
+    "trust/witnium-trust.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "ethers": {
+      "ws": "8.23.0"
+    }
+  }
+}

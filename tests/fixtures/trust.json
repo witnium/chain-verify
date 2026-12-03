@@ -1,0 +1,50 @@
+{
+ "issuers": [
+  {
+   "publicKey": "0x8bc9f605012093b26645aed59b7ea90aa558fe23864b55b5e9e7dfb2afa204f1",
+   "role": "current"
+  }
+ ],
+ "identityAttesters": [],
+ "besu": {
+  "chainId": 2360,
+  "genesisHash": "0x64bae248d2e00de0c3a8463746f2e0fb642307fd08fc5fc49bd8787eedf2314c",
+  "genesisValidators": [
+   "0x029d9acf9e8688c07d0685c4b79e0c0c3ead6a7a",
+   "0x3e8ed839901856d2a0c66ed03fc55fac52fd84b8",
+   "0xd66726104770ac93d89a83575cb534970050fb16",
+   "0xfb6039c8a919da727a4f4da5a1a188dfc0e18d2a"
+  ]
+ },
+ "registryCode": [
+  {
+   "registryVersion": 2,
+   "initCodeHash": "0xab65130cbbf1bd9d801963cc7f6df55cbdc7e461055794fb5923e17f1a29cac4",
+   "initCodeLength": 192
+  },
+  {
+   "registryVersion": 3,
+   "initCodeHash": "0x8a9031b4135af27afa0bc93cfd41129aabd733e0473e6c708a9b63b5096d938d",
+   "initCodeLength": 192
+  },
+  {
+   "registryVersion": 4,
+   "initCodeHash": "0x67ed488ea8cd16ad8303df9832ece556a5438dfe12eca719757f76c45fd07044",
+   "initCodeLength": 192
+  },
+  {
+   "registryVersion": 5,
+   "initCodeHash": "0x79576fc0bd66f4e159f6ff0099a28cc3ae55612727be05370f57df6df8c17c1c",
+   "initCodeLength": 192
+  }
+ ],
+ "anchors": [
+  {
+   "chainId": 1,
+   "contract": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+   "kind": "chain-anchor-v2",
+   "historyFromAnchorId": 1,
+   "fromBlock": 0
+  }
+ ]
+}

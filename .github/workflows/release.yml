@@ -1,0 +1,269 @@
+name: Release
+
+# A tag vX.Y.Z equal to package.json's version. Four jobs, each with only the
+# permissions its own step needs:
+#
+# 1. build (contents: read): the CI checks again, then the npm tarball
+#    (`npm pack`), the page and SHA256SUMS, uploaded as one artifact. Every
+#    install, test and build script runs here, where there is no OIDC token
+#    and no write access.
+# 2. publish-npm (contents: read, id-token: write; environment `npm`): that
+#    exact tarball, with no install and no lifecycle scripts. Not on npm yet:
+#    published with provenance (npm trusted publishing, OIDC: no NPM_TOKEN
+#    secret exists or is needed). Already on npm: the registry's tarball is
+#    compared entry by entry with the artifact (scripts/tarball-manifest.mjs);
+#    identical skips the publish, any difference fails the release.
+# 3. release (contents: write): a GitHub Release with witnium-chain-verify.html
+#    and SHA256SUMS from the artifact; its notes say which case 2 was.
+# 4. pages (pages: write, id-token: write): that same file, byte-identical, as
+#    https://witnium.github.io/chain-verify/.
+#
+# Setup outside this file:
+# - The GitHub environment `npm` must exist with required reviewers, so no
+#   publish happens without a person's approval.
+# - The first version, 1.4.3, is published to npm by hand, without provenance
+#   (the package must exist before trusted publishing can be configured for it).
+#   Afterwards, configure trusted publishing on npmjs.com: repository
+#   witnium/chain-verify, workflow release.yml, environment npm. Every later
+#   version is published only by this workflow.
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      # Downloads go by this id, not by name: names can repeat across reruns.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: The tag is the package version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME is not v$version (package.json)"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Lockfile release age (14 days)
+        run: |
+          # The previous release tag is the trusted base for security exceptions.
+          LOCKFILE_BASE="$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^ 2>/dev/null || true)"
+          export LOCKFILE_BASE
+          node scripts/check-lockfile-age.mjs package-lock.json web/package-lock.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Package checks and build
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npm run test:dist
+          npm audit --omit=dev
+
+      - name: Page checks and build
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npm audit --omit=dev
+
+      - name: Release files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          npm pack --ignore-scripts --pack-destination "$out"
+          test -f "$out/witnium-chain-verify-$VERSION.tgz"
+          cp web/dist/witnium-chain-verify.html "$out/"
+          (cd "$out" && sha256sum witnium-chain-verify.html > SHA256SUMS)
+          node scripts/tarball-manifest.mjs "$out/witnium-chain-verify-$VERSION.tgz"
+          cat "$out/SHA256SUMS"
+          ls -la "$out"
+
+      - name: Upload the release files
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-npm:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Protected: created with required reviewers (see the top of this file).
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    outputs:
+      outcome: ${{ steps.publish.outputs.outcome }}
+      provenance: ${{ steps.publish.outputs.provenance }}
+    steps:
+      # Only for scripts/tarball-manifest.mjs (no dependencies); nothing is installed.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      # An exact version, published 2026-11-04 (older than the 14-day rule).
+      - name: Install npm 11.21.2
+        run: npm install -g --ignore-scripts npm@11.21.2 && npm --version
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release
+
+      - name: Publish, or prove the published tarball is this build
+        id: publish
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          pkg="@witnium/chain-verify@$VERSION"
+          built="$RUNNER_TEMP/release/witnium-chain-verify-$VERSION.tgz"
+          test -f "$built"
+          view_err="$RUNNER_TEMP/npm-view.err"
+          if published="$(npm view "$pkg" version 2>"$view_err")" && [ "$published" = "$VERSION" ]; then
+            registry="$RUNNER_TEMP/registry"
+            mkdir -p "$registry"
+            (cd "$registry" && npm pack --ignore-scripts "$pkg")
+            node scripts/tarball-manifest.mjs --compare "$registry/witnium-chain-verify-$VERSION.tgz" "$built"
+            # A failed lookup fails the step (bash -e); only an empty answer means no provenance.
+            predicate="$(npm view "$pkg" dist.attestations.provenance.predicateType)"
+            if [ -n "$predicate" ]; then provenance=yes; else provenance=no; fi
+            echo "outcome=existing" >> "$GITHUB_OUTPUT"
+            echo "provenance=$provenance" >> "$GITHUB_OUTPUT"
+            echo "The npm tarball for $VERSION already existed and was compared entry by entry with this build (identical); npm provenance: $provenance." >> "$GITHUB_STEP_SUMMARY"
+          elif grep -q E404 "$view_err"; then
+            npm publish "$built" --provenance --access public --ignore-scripts
+            echo "outcome=published" >> "$GITHUB_OUTPUT"
+            echo "provenance=yes" >> "$GITHUB_OUTPUT"
+            echo "$pkg was published to npm with provenance by this workflow." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$view_err"; echo "npm view $pkg gave neither its version nor E404"; exit 1
+          fi
+
+  release:
+    name: GitHub Release
+    needs: [build, publish-npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # gh release create
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          OUTCOME: ${{ needs.publish-npm.outputs.outcome }}
+          PROVENANCE: ${{ needs.publish-npm.outputs.provenance }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          sha256sum -c SHA256SUMS
+          sha="$(cut -d' ' -f1 SHA256SUMS)"
+          case "$OUTCOME/$PROVENANCE" in
+            published/yes) npm_note="Published to npm with provenance by this workflow." ;;
+            existing/yes) npm_note="The npm tarball for $VERSION already existed, with npm provenance, and was compared entry by entry with this build (identical)." ;;
+            existing/no) npm_note="The npm tarball for $VERSION already existed, without npm provenance, and was compared entry by entry with this build (identical)." ;;
+            *) echo "unknown publish outcome '$OUTCOME' / provenance '$PROVENANCE'"; exit 1 ;;
+          esac
+          notes="npm: \`npm i @witnium/chain-verify@$VERSION\`. $npm_note
+
+          Verification page: \`witnium-chain-verify.html\`, SHA-256 \`$sha\` (also in \`SHA256SUMS\`). Check a downloaded copy with \`shasum -a 256 -c SHA256SUMS\`; it works offline from disk. The same file is served at https://witnium.github.io/chain-verify/."
+          gh release create "$GITHUB_REF_NAME" \
+            witnium-chain-verify.html SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "@witnium/chain-verify $VERSION" \
+            --notes "$notes"
+          echo "Release $GITHUB_REF_NAME: $npm_note Page SHA-256 $sha." >> "$GITHUB_STEP_SUMMARY"
+
+      # Pages gets the file attached to the release, byte for byte: fetched
+      # back from the release and compared with the artifact and SHA256SUMS.
+      - name: Pages site (index.html = the release asset)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released="$RUNNER_TEMP/released"
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$released" "$site"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" -p witnium-chain-verify.html -D "$released"
+          cp "$released/witnium-chain-verify.html" "$site/index.html"
+          want="$(cut -d' ' -f1 "$RUNNER_TEMP/release/SHA256SUMS")"
+          for f in "$RUNNER_TEMP/release/witnium-chain-verify.html" "$released/witnium-chain-verify.html" "$site/index.html"; do
+            got="$(sha256sum "$f" | cut -d' ' -f1)"
+            if [ "$got" != "$want" ]; then echo "$f: SHA-256 $got, not $want"; exit 1; fi
+          done
+          ls -la "$site"
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  pages:
+    name: Deploy to GitHub Pages
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,24 @@
+{
+  "name": "@witnium/chain-verify-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A single HTML file that verifies a Witnium Chain verification pack in the browser with @witnium/chain-verify: drop the pack, it does the math locally and reads Ethereum through an endpoint you choose.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/curves": "1.2.0",
+    "@noble/hashes": "1.3.2",
+    "@witnium/chain-verify": "file:.."
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

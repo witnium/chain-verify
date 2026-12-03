@@ -1,0 +1,100 @@
+/**
+ * ed25519Verify on degenerate inputs that OpenSSL alone accepts or rejects.
+ * Vectors: the browser shim tests of Witnium's verification pages
+ * (web/test/shims.test.ts here, 2026-12-02).
+ */
+import { createHash, generateKeyPairSync, sign } from 'crypto';
+import { ed25519 } from '@noble/curves/ed25519';
+import { ed25519Verify } from '../src/ed25519';
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+const IDENTITY = '01' + '00'.repeat(31);
+const L = ed25519.CURVE.n;
+const le = (b: Uint8Array) => BigInt('0x' + hex(Uint8Array.from(b).reverse()));
+const le32 = (n: bigint) => Uint8Array.from(Buffer.from(n.toString(16).padStart(64, '0'), 'hex').reverse());
+
+describe('ed25519Verify', () => {
+  it('verifies an ordinary signature and refuses it on another message', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pub = publicKey.export({ format: 'der', type: 'spki' }).subarray(12);
+    const msg = new TextEncoder().encode('hello');
+    const sig = sign(null, msg, privateKey);
+    expect(ed25519Verify(msg, hex(sig), hex(pub))).toBe(true);
+    expect(ed25519Verify(new TextEncoder().encode('hellO'), hex(sig), hex(pub))).toBe(false);
+  });
+
+  it('refuses the identity public key with R = identity, S = 0, for any message', () => {
+    for (const m of ['', 'anything', 'a witness payload']) {
+      expect(ed25519Verify(new TextEncoder().encode(m), IDENTITY + '00'.repeat(32), IDENTITY)).toBe(false);
+    }
+  });
+
+  it('refuses every small-order public key', () => {
+    const points = smallOrderPoints();
+    expect(new Set(points).size).toBe(8);
+    for (const p of points) {
+      expect(ed25519Verify(new Uint8Array([1]), IDENTITY + '00'.repeat(32), p)).toBe(false);
+    }
+  });
+
+  it('refuses R = identity with a valid S under an ordinary key (OpenSSL alone accepts it)', () => {
+    const { a, A } = keyFromSeed(new Uint8Array(32).fill(9));
+    const R = Uint8Array.from(Buffer.from(IDENTITY, 'hex'));
+    const M = new TextEncoder().encode('identity R');
+    const k = le(createHash('sha512').update(R).update(A).update(M).digest()) % L;
+    const S = (k * a) % L; // [S]B = [k]A = R + [k]A
+    expect(ed25519Verify(M, IDENTITY + hex(le32(S)), hex(A))).toBe(false);
+  });
+
+  it('refuses non-canonical encodings (y >= p) of a public key and of R', () => {
+    // y = p + 1: a non-canonical encoding of the identity.
+    const NONCANONICAL_IDENTITY = 'ee' + 'ff'.repeat(30) + '7f';
+    expect(() => ed25519.ExtendedPoint.fromHex(NONCANONICAL_IDENTITY)).toThrow();
+    const { A } = keyFromSeed(new Uint8Array(32).fill(9));
+    // Each operand alone: a canonical, ordinary R with a non-canonical key, and
+    // a non-canonical R with an ordinary key.
+    const ordinaryR = hex(keyFromSeed(new Uint8Array(32).fill(3)).A);
+    expect(ed25519Verify(new Uint8Array([1]), ordinaryR + '00'.repeat(32), NONCANONICAL_IDENTITY)).toBe(false);
+    expect(ed25519Verify(new Uint8Array([1]), NONCANONICAL_IDENTITY + '00'.repeat(32), hex(A))).toBe(false);
+  });
+
+  it('refuses a signature whose R carries a small-order component (as OpenSSL does)', () => {
+    const { a, A } = keyFromSeed(new Uint8Array(32).fill(7));
+    const T = ed25519.ExtendedPoint.fromHex('26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05');
+    const r = 12345678901234567890n;
+    const Rp = ed25519.ExtendedPoint.BASE.multiply(r).add(T).toRawBytes();
+    const M = new TextEncoder().encode('a torsion component in R');
+    const k = le(createHash('sha512').update(Rp).update(A).update(M).digest()) % L;
+    const S = (r + k * a) % L;
+    expect(ed25519Verify(M, hex(Rp) + hex(le32(S)), hex(A))).toBe(false);
+  });
+});
+
+/**
+ * The eight small-order points' canonical encodings (libsodium's blocklist):
+ * the identity, the point of order 2, two of order 4, four of order 8.
+ */
+function smallOrderPoints(): string[] {
+  const points = [
+    '0100000000000000000000000000000000000000000000000000000000000000',
+    'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+    '0000000000000000000000000000000000000000000000000000000000000000',
+    '0000000000000000000000000000000000000000000000000000000000000080',
+    '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+    '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85',
+    'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+    'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa',
+  ];
+  for (const p of points) expect(ed25519.ExtendedPoint.fromHex(p).isSmallOrder()).toBe(true);
+  return points;
+}
+
+/** RFC 8032 key derivation: the secret scalar a and the public key A. */
+function keyFromSeed(seed: Uint8Array): { a: bigint; A: Uint8Array } {
+  const h = createHash('sha512').update(seed).digest();
+  h[0] &= 248;
+  h[31] &= 127;
+  h[31] |= 64;
+  const a = le(h.subarray(0, 32)) % L;
+  return { a, A: ed25519.ExtendedPoint.BASE.multiply(a).toRawBytes() };
+}
