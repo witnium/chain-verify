@@ -146,11 +146,14 @@ verifies only under a sandbox trust configuration (`"environment":
 `verdict: VERIFIED (SANDBOX: test evidence, no evidentiary value)`, exit 4,
 `result.environment === 'sandbox'`, and a residual trust that starts with the
 sandbox label. A production pack under a sandbox trust configuration is
-invalid. Witnium's sandbox trust file is not part of this version; it will
-ship in the package from 2.1.0. Verify sandbox packs with a Sepolia RPC:
+invalid. Witnium's sandbox trust file ships in the package from 2.1.0 as
+`trust/witnium-sandbox-trust.json`; the sandbox API serves the same bytes at
+`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json`. Verify
+sandbox packs with it and a Sepolia RPC:
 
 ```sh
-npx witnium-chain-verify --pack sandbox-pack.json --trust <the sandbox trust file> \
+npx witnium-chain-verify --pack sandbox-pack.json \
+  --trust node_modules/@witnium/chain-verify/trust/witnium-sandbox-trust.json \
   --ethereum-rpc 11155111=https://your-sepolia-node.example
 ```
 
@@ -170,6 +173,12 @@ Witnium, instead of an honest two-thirds, and is test evidence only.
 Read `inclusions[].validatorSet` for each anchor. Anchors written before the
 validator-history scheme prove inclusion, but report the validator set as
 not authenticated.
+
+## Changes in 2.1.0
+
+- Ships Witnium's sandbox trust file, `trust/witnium-sandbox-trust.json`
+  (`environment: "sandbox"`, chain 2361, Sepolia ChainAnchorV3). No code or
+  format change.
 
 ## Changes in 2.0.0 (breaking)
 

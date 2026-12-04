@@ -63,9 +63,9 @@ Witnium publishes its production trust configuration at
 package ships a byte-identical copy as `trust/witnium-trust.json`. The two
 copies must stay byte-identical (one SHA-256; the package tests pin it); a
 change to one is a change to both. The sandbox's trust configuration
-(`environment: "sandbox"`) will be published the same way, at
-`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json` and in
-the package from verify 2.1.0; this package does not ship it yet. The
+(`environment: "sandbox"`) is published the same way, at
+`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json`, and the
+package ships it as `trust/witnium-sandbox-trust.json` (from verify 2.1.0). The
 verifier never selects a trust configuration by itself: the operator passes
 one explicitly (`--trust <path>`, or `parseTrustConfig` in code), and the
 bundled copy is no default.
@@ -116,6 +116,14 @@ anchor contracts only: ChainAnchorV3 and ChainAnchorV2. The Sepolia contracts
 production anchored to before 2026-11-14 are retired: a pack with an
 inclusion on them is invalid under it ("the anchor contract is not in the
 trust configuration"), even when it also carries a mainnet inclusion.
+
+Witnium's sandbox configuration (from verify 2.1.0,
+`trust/witnium-sandbox-trust.json`) has `environment: "sandbox"`, its own
+issuer and identity-attester keys (none shared with production), the sandbox
+Besu network (chain 2361, one validator) and one anchor contract, the
+sandbox ChainAnchorV3 on Sepolia (chain 11155111). A sandbox reset means a new
+genesis and a new file; the retired file stays in the package under
+`trust/sandbox-archive/<genesisHash>.json`, unchanged.
 
 Chain 2360's genesis, read from production block 0 (also in
 `tests/fixtures/prod-transition-headers.json`). Authenticate these values

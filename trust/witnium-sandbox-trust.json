@@ -1,0 +1,38 @@
+{
+  "environment": "sandbox",
+  "issuers": [
+    {
+      "publicKey": "0x07272796de9141921b51058b08b199e315ac11267ad09a7335312fad66b23672",
+      "role": "current"
+    }
+  ],
+  "identityAttesters": [
+    {
+      "publicKey": "0xbbe5f7776ed84d589ed8013d8ead2a64e2cfa3b423bbfd1e8e22a083f5a60b32",
+      "role": "current"
+    }
+  ],
+  "besu": {
+    "chainId": 2361,
+    "genesisHash": "0x4e1109cae0a0f128d1e1726f0e78df94e3f823b5ecf3aeb0f000a07d87e1aad7",
+    "genesisValidators": [
+      "0x7fe52c174f5cba5ccc820c2791e075285949bef3"
+    ]
+  },
+  "registryCode": [
+    {
+      "registryVersion": 5,
+      "initCodeHash": "0x6594eb495f09930a7df5e79cdc23d5e7f0c68a034437283dee6a47facfacb645",
+      "initCodeLength": 9655
+    }
+  ],
+  "anchors": [
+    {
+      "chainId": 11155111,
+      "contract": "0x6bc2f1ac9bde8408f42187d34f296577eb53edf0",
+      "kind": "chain-anchor-v3",
+      "historyFromAnchorId": null,
+      "fromBlock": 12251226
+    }
+  ]
+}
