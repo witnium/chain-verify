@@ -19,8 +19,9 @@ name: Release
 #    https://witnium.github.io/chain-verify/.
 #
 # Setup outside this file:
-# - The GitHub environment `npm` must exist with required reviewers, so no
-#   publish happens without a person's approval.
+# - The GitHub environment `npm` must exist and allow only tags matching v*.*.*.
+#   It has no required reviewers (owner, 2026-12-04): pushing the tag is the
+#   release decision.
 # - The first version, 1.4.3, is published to npm by hand, without provenance
 #   (the package must exist before trusted publishing can be configured for it).
 #   Afterwards, configure trusted publishing on npmjs.com: repository
@@ -124,7 +125,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Protected: created with required reviewers (see the top of this file).
+    # Tags v*.*.* only, no reviewers (see the top of this file).
     environment: npm
     permissions:
       contents: read

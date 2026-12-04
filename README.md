@@ -168,8 +168,8 @@ npm test && npm run build   # prints the page's path, size and SHA-256
 
 A tag `vX.Y.Z` equal to `package.json`'s version runs `.github/workflows/release.yml`.
 An unprivileged job runs the same checks as CI and builds the npm tarball and
-the page. A separate job, behind a protected environment, then publishes that
-exact tarball with no install or build step:
+the page. A separate job, in an environment that only `vX.Y.Z` tags may use,
+then publishes that exact tarball with no install or build step:
 
 - **1.4.3**, the first version under this name, was published to npm by hand,
   without provenance. When its tag runs, the workflow compares the registry's
