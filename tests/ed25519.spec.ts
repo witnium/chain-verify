@@ -1,9 +1,11 @@
 /**
- * ed25519Verify on degenerate inputs that OpenSSL alone accepts or rejects.
- * Vectors: the browser shim tests of Witnium's verification pages
- * (web/test/shims.test.ts here, 2026-12-02).
+ * ed25519Verify (pure @noble/curves) on degenerate inputs that OpenSSL alone
+ * accepts or rejects, and against Node's OpenSSL crypto.verify on random
+ * valid and tampered signatures: the same answers except the small-order
+ * refusals. Vectors: the browser shim tests of Witnium's verification pages
+ * (web/test/shims.test.ts up to 1.4.3, 2026-12-02).
  */
-import { createHash, generateKeyPairSync, sign } from 'crypto';
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'crypto';
 import { ed25519 } from '@noble/curves/ed25519';
 import { ed25519Verify } from '../src/ed25519';
 
@@ -26,6 +28,8 @@ describe('ed25519Verify', () => {
   it('refuses the identity public key with R = identity, S = 0, for any message', () => {
     for (const m of ['', 'anything', 'a witness payload']) {
       expect(ed25519Verify(new TextEncoder().encode(m), IDENTITY + '00'.repeat(32), IDENTITY)).toBe(false);
+      // OpenSSL alone accepts it: the refusal is this verifier's policy.
+      expect(openssl(new TextEncoder().encode(m), IDENTITY + '00'.repeat(32), IDENTITY)).toBe(true);
     }
   });
 
@@ -44,6 +48,7 @@ describe('ed25519Verify', () => {
     const k = le(createHash('sha512').update(R).update(A).update(M).digest()) % L;
     const S = (k * a) % L; // [S]B = [k]A = R + [k]A
     expect(ed25519Verify(M, IDENTITY + hex(le32(S)), hex(A))).toBe(false);
+    expect(openssl(M, IDENTITY + hex(le32(S)), hex(A))).toBe(true);
   });
 
   it('refuses non-canonical encodings (y >= p) of a public key and of R', () => {
@@ -58,7 +63,7 @@ describe('ed25519Verify', () => {
     expect(ed25519Verify(new Uint8Array([1]), NONCANONICAL_IDENTITY + '00'.repeat(32), hex(A))).toBe(false);
   });
 
-  it('refuses a signature whose R carries a small-order component (as OpenSSL does)', () => {
+  it('refuses a signature whose R carries a small-order component', () => {
     const { a, A } = keyFromSeed(new Uint8Array(32).fill(7));
     const T = ed25519.ExtendedPoint.fromHex('26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05');
     const r = 12345678901234567890n;
@@ -67,8 +72,99 @@ describe('ed25519Verify', () => {
     const k = le(createHash('sha512').update(Rp).update(A).update(M).digest()) % L;
     const S = (r + k * a) % L;
     expect(ed25519Verify(M, hex(Rp) + hex(le32(S)), hex(A))).toBe(false);
+    // The cofactored equation (noble's own verify) accepts it; OpenSSL does not.
+    expect(ed25519.verify(hex(Rp) + hex(le32(S)), M, hex(A), { zip215: false })).toBe(true);
+    expect(openssl(M, hex(Rp) + hex(le32(S)), hex(A))).toBe(false);
+  });
+
+  it('refuses S >= L (the S + L malleation of a valid signature)', () => {
+    const { pub, priv } = keyPair();
+    const M = new TextEncoder().encode('malleable?');
+    const sig = sign(null, M, priv);
+    const S = le(sig.subarray(32));
+    const malleated = hex(sig.subarray(0, 32)) + hex(le32(S + L));
+    expect(ed25519Verify(M, hex(sig), pub)).toBe(true);
+    expect(ed25519Verify(M, malleated, pub)).toBe(false);
+    expect(openssl(M, malleated, pub)).toBe(false);
+  });
+
+  it('takes 0x-prefixed or bare hex, and refuses wrong lengths and non-hex', () => {
+    const { pub, priv } = keyPair();
+    const M = new TextEncoder().encode('formats');
+    const sig = hex(sign(null, M, priv));
+    expect(ed25519Verify(M, '0x' + sig, '0x' + pub)).toBe(true);
+    expect(ed25519Verify(M, sig.slice(2), pub)).toBe(false);
+    expect(ed25519Verify(M, sig + '00', pub)).toBe(false);
+    expect(ed25519Verify(M, sig, pub.slice(2))).toBe(false);
+    expect(ed25519Verify(M, 'zz' + sig.slice(2), pub)).toBe(false);
+    expect(ed25519Verify(M, sig, 'zz' + pub.slice(2))).toBe(false);
+  });
+
+  it("answers as OpenSSL's crypto.verify on random valid and tampered signatures", () => {
+    let checked = 0;
+    for (let n = 0; n < 64; n++) {
+      const { pub, priv } = keyPair();
+      const other = keyPair().pub;
+      const M = randomBytes(n);
+      const sig = sign(null, M, priv);
+      const flip = (b: Buffer, i: number) => {
+        const c = Buffer.from(b);
+        c[i % c.length] ^= 1 << (i % 8);
+        return c;
+      };
+      const cases: Array<[Uint8Array, string, string]> = [
+        [M, hex(sig), pub],
+        [flip(Buffer.concat([M, Buffer.from([0])]), n), hex(sig), pub],
+        [M, hex(flip(sig, n)), pub],
+        [M, hex(flip(sig, 32 + n)), pub],
+        [M, hex(sig), hex(flip(Buffer.from(pub, 'hex'), n))],
+        [M, hex(sig), other],
+      ];
+      for (const [m, s, k] of cases) {
+        expect(ed25519Verify(m, s, k)).toBe(openssl(m, s, k));
+        checked += 1;
+      }
+      expect(ed25519Verify(M, hex(sig), pub)).toBe(true);
+    }
+    expect(checked).toBe(64 * 6);
+  });
+
+  it('answers as OpenSSL for a key with a small-order component (cofactorless in A too)', () => {
+    // A' = aB + T, T of order 8, is not of small order, so neither refusal
+    // applies. An S = r + k·a satisfies [S]B = R + [k]A' exactly when
+    // [k]T = 0, i.e. k ≡ 0 mod 8: both implementations must agree every time.
+    const { a } = keyFromSeed(new Uint8Array(32).fill(5));
+    const T = ed25519.ExtendedPoint.fromHex('26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05');
+    const Ap = ed25519.ExtendedPoint.BASE.multiply(a).add(T).toRawBytes();
+    const r = 987654321n;
+    const R = ed25519.ExtendedPoint.BASE.multiply(r).toRawBytes();
+    const answers = new Set<boolean>();
+    for (let i = 0; i < 64; i++) {
+      const M = new TextEncoder().encode(`mixed-order key ${i}`);
+      const k = le(createHash('sha512').update(R).update(Ap).update(M).digest()) % L;
+      const sig = hex(R) + hex(le32((r + k * a) % L));
+      const ours = ed25519Verify(M, sig, hex(Ap));
+      expect(ours).toBe(openssl(M, sig, hex(Ap)));
+      answers.add(ours);
+    }
+    expect([...answers].sort()).toEqual([false, true]);
   });
 });
+
+/** Node's crypto.verify (OpenSSL) on a raw key, false where it throws. */
+function openssl(message: Uint8Array, signatureHex: string, publicKeyHex: string): boolean {
+  try {
+    const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(publicKeyHex, 'hex')]);
+    return verify(null, message, createPublicKey({ key: spki, format: 'der', type: 'spki' }), Buffer.from(signatureHex, 'hex'));
+  } catch {
+    return false;
+  }
+}
+
+function keyPair(): { pub: string; priv: ReturnType<typeof generateKeyPairSync>['privateKey'] } {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  return { pub: hex(publicKey.export({ format: 'der', type: 'spki' }).subarray(12)), priv: privateKey };
+}
 
 /**
  * The eight small-order points' canonical encodings (libsodium's blocklist):

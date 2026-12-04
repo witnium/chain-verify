@@ -1,7 +1,7 @@
 {
   "name": "@witnium/chain-verify",
-  "version": "1.4.3",
-  "description": "Independent verifier for Witnium verification packs 2.0, 2.2 (owner custody) and 2.3 (ChainAnchorV3): Besu evidence with QBFT seals, Merkle-Patricia proofs, the anchored validator history and Ethereum anchors read through your own RPC.",
+  "version": "2.0.0",
+  "description": "Independent verifier for Witnium verification packs 2.0, 2.2 (owner custody), 2.3 (ChainAnchorV3) and 2.4 (signed environment, live or sandbox): Besu evidence with QBFT seals, Merkle-Patricia proofs, the anchored validator history and Ethereum anchors read through your own RPC.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
@@ -25,7 +25,8 @@
     "vitest": "4.1.12",
     "ethers": "6.17.0",
     "esbuild": "0.27.7",
-    "@noble/curves": "1.2.0"
+    "@noble/curves": "1.2.0",
+    "@noble/hashes": "1.3.2"
   },
   "license": "MIT",
   "repository": {

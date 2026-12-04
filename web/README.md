@@ -1,6 +1,6 @@
 # Chain pack verifier page
 
-One self-contained HTML file, `dist/witnium-chain-verify.html`, that verifies a Witnium Chain verification pack (2.0, 2.2 or 2.3) in the browser with `@witnium/chain-verify`. Open it, drop in the pack, enter the registry address from your own records and an Ethereum endpoint, and it runs the same checks as `npx @witnium/chain-verify` with Witnium's published trust file. The result is explained in plain language and can be printed or saved as PDF.
+One self-contained HTML file, `dist/witnium-chain-verify.html`, that verifies a Witnium Chain verification pack (2.0, 2.2, 2.3 or 2.4) in the browser with `@witnium/chain-verify`. Open it, drop in the pack, enter the registry address from your own records and an Ethereum endpoint, and it runs the same checks as `npx @witnium/chain-verify` with Witnium's published trust file. The result is explained in plain language and can be printed or saved as PDF.
 
 ## Use it
 
@@ -19,12 +19,12 @@ The page is built from this repository's own package (`"@witnium/chain-verify": 
 npm ci && npm run build    # at the repository root
 cd web
 npm ci
-npm test                   # shims, the page's checks end to end, the built file
+npm test                   # the page's checks end to end, the built file
 npm run build              # prints the file's path, size and SHA-256
 ```
 
 The build prints the file's SHA-256; a release publishes it in `SHA256SUMS` beside the file, so anyone can check that their copy is the published one.
 
-`@witnium/chain-verify` is written for Node. Two of its Node dependencies are replaced in this build only (`shims-plugin.mjs`): `crypto.createHash('sha256')` by `@noble/hashes`, and its Ed25519 check (`dist/ed25519.js`) by `@noble/curves` with RFC 8032 decoding, small-order keys and R refused, and the exact cofactorless equation, as OpenSSL and the package do. The plugin matches importers in the root's `dist/` by real path, and fails the build if the shims would not apply. `test/shims.test.ts` checks that both answer as the root's `dist/ed25519.js` does on the same vectors, and `test/page.test.ts` runs the page's checks and report through the same plugin. Any other Node module fails the build.
+From 2.0.0 `@witnium/chain-verify` is plain JavaScript: Ed25519 is `@noble/curves` (RFC 8032 decoding, small-order keys and R refused, the exact cofactorless equation, as OpenSSL), SHA-256 is `@noble/hashes`, and `dist/index.js` requires nothing but `ajv`. The page bundles it as it is, with no shims; esbuild fails the build if anything reaches a Node module. `test/page.test.ts` runs the page's checks and report through the same browser bundle.
 
-The shims are the same as those of Witnium Vault's verification page; keep them identical.
+The page shows the environment the verifier established (`live`, or the Witnium sandbox's label: test evidence, no evidentiary value). It carries Witnium's production trust file only, under which a sandbox pack is invalid.

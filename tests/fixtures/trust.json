@@ -1,4 +1,5 @@
 {
+ "environment": "live",
  "issuers": [
   {
    "publicKey": "0x8bc9f605012093b26645aed59b7ea90aa558fe23864b55b5e9e7dfb2afa204f1",

@@ -9,8 +9,13 @@
 // Types: tsc emits declarations only (tsconfig.build.json), with the
 // @internal ethers ABI coders stripped, so no published type names ethers.
 //
-// The build fails if a bundle still requires ethers or ws, or if a
-// declaration file imports ethers.
+// From 2.0.0 the library is plain JavaScript that runs unchanged in a
+// browser: Ed25519 is @noble/curves, SHA-256 @noble/hashes, and the bundles
+// take ethers' and @noble/hashes' browser implementations. dist/index.js
+// requires nothing but ajv, and dist/cli.js nothing but ajv and fs.
+//
+// The build fails if a bundle requires anything else, or if a declaration
+// file imports ethers.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,10 +30,7 @@ rmSync(dist, { recursive: true, force: true });
 execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { cwd: root, stdio: 'inherit' });
 
 const result = await build({
-  // ed25519 stays its own file (dist/ed25519.js), required by the two bundles
-  // as `./ed25519` exactly as in 1.4.1: the browser pages (web/ here, and Witnium Vault's) replace
-  // that module (Node crypto there) by matching this specifier.
-  entryPoints: [join(root, 'src/index.ts'), join(root, 'src/cli.ts'), join(root, 'src/ed25519.ts')],
+  entryPoints: [join(root, 'src/index.ts'), join(root, 'src/cli.ts')],
   outdir: dist,
   bundle: true,
   platform: 'node',
@@ -43,11 +45,17 @@ const result = await build({
   // stub that throws, so no `ws` code ships (not merely hidden from audits).
   plugins: [
     {
-      name: 'no-ws-separate-ed25519',
+      name: 'no-ws-browser-crypto',
       setup(b) {
-        b.onResolve({ filter: /^\.\/ed25519$/ }, (args) =>
-          args.importer.endsWith('ed25519.ts') ? undefined : { path: './ed25519', external: true },
-        );
+        // @noble/hashes' own browser module (globalThis.crypto, for random
+        // bytes the verifier never asks for) instead of its Node one, which
+        // requires node:crypto.
+        b.onResolve({ filter: /^@noble\/hashes\/crypto$/ }, async (args) => {
+          if (args.pluginData === 'noble-browser') return undefined;
+          const r = await b.resolve(args.path, { kind: args.kind, resolveDir: args.resolveDir, pluginData: 'noble-browser' });
+          if (r.errors.length > 0) return undefined;
+          return { path: r.path.replace(/cryptoNode\.js$/, 'crypto.js') };
+        });
         b.onResolve({ filter: /^ws$/ }, () => ({ path: 'ws', namespace: 'no-ws' }));
         // ethers' own browser implementations (its package.json "browser" map):
         // pure JavaScript (@noble/hashes for SHA-2, fetch, Uint8Array base64),
@@ -97,11 +105,12 @@ for (const name of [...bundled].sort()) {
 writeFileSync(join(dist, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n' + '-'.repeat(72) + '\n\n'));
 
 const problems = [];
-for (const f of ['index.js', 'cli.js', 'ed25519.js']) {
+const allowed = { 'index.js': ['ajv'], 'cli.js': ['ajv', 'fs'] };
+for (const [f, modules] of Object.entries(allowed)) {
   const js = readFileSync(join(dist, f), 'utf8');
-  for (const m of ['ethers', 'ws']) {
-    if (new RegExp(`require\\(["']${m}(/[^"']*)?["']\\)`).test(js)) problems.push(`${f} requires ${m}`);
-  }
+  const required = [...new Set([...js.matchAll(/\brequire\(["']([^"']+)["']\)/g)].map((m) => m[1]))];
+  const extra = required.filter((m) => !modules.includes(m));
+  if (extra.length > 0) problems.push(`${f} requires ${extra.join(', ')} (allowed: ${modules.join(', ')})`);
 }
 for (const f of readdirSync(dist).filter((n) => n.endsWith('.d.ts'))) {
   if (/from ['"]ethers['"]/.test(readFileSync(join(dist, f), 'utf8'))) problems.push(`${f} imports ethers`);
@@ -117,11 +126,10 @@ for (const f of ['index.js', 'cli.js']) {
   const sources = JSON.parse(readFileSync(join(dist, `${f}.map`), 'utf8')).sources.filter((x) => x.includes('node_modules/ethers/'));
   if (sources.some((x) => /\/crypto\/crypto\.(js|ts)$|\/utils\/base64\.(js|ts)$|\/utils\/geturl\.(js|ts)$/.test(x)))
     problems.push(`${f} contains ethers' Node crypto or base64 instead of the browser implementations`);
-  if (!js.includes('require("./ed25519")')) problems.push(`${f} does not require ./ed25519`);
-  if (js.includes('createPublicKey')) problems.push(`${f} inlines the ed25519 module`);
+  if (js.includes('createPublicKey')) problems.push(`${f} contains Node's Ed25519 (createPublicKey)`);
 }
 if (problems.length > 0) {
   console.error(`build check failed: ${problems.join('; ')}`);
   process.exit(1);
 }
-console.log(`built dist/index.js, dist/cli.js and dist/ed25519.js (bundled: ${[...bundled].sort().join(', ')}); declarations without ethers`);
+console.log(`built dist/index.js and dist/cli.js (bundled: ${[...bundled].sort().join(', ')}); declarations without ethers`);

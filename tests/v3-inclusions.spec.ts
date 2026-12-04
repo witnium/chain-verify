@@ -1,6 +1,8 @@
 /**
  * Pack 2.3: ChainAnchorV3 primaries and supplements of 1 to 24 whole hours,
- * and S9 with E(s) discovered from Ethereum logs (SPEC.md §5.2).
+ * and S9 with E(s) discovered from Ethereum logs (SPEC.md §5.2). Pack 2.4:
+ * the same with the signed environment, and its binding to the trust
+ * configuration's (SPEC.md §4.0).
  *
  * The packs are the chain-API fixture pack (tests/fixtures/pack.json, a v5
  * registry) re-expressed as 2.3 with an owner-custody attestation and
@@ -11,7 +13,8 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'crypto';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
-import { readFileSync } from 'fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import { concat, encodeBytes32String, keccak256 } from 'ethers';
 import {
@@ -28,9 +31,10 @@ import {
 } from '../src/anchors';
 import { canonicalize } from '../src/canonical-json';
 import { parseTrustConfig, TrustConfig } from '../src/trust-config';
-import { verifyPack } from '../src/verify';
+import { SANDBOX_LABEL, verifyPack } from '../src/verify';
+import { exitCode, main, render } from '../src/cli';
 import { chainHashes, historyLeaf } from '../src/validator-history';
-import type { AnchorRef, Hex, HistoryEntry, Inclusion23, MerklePath } from '../src/pack-types';
+import type { AnchorRef, Environment, Hex, HistoryEntry, Inclusion23, MerklePath } from '../src/pack-types';
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', name), 'utf8'));
 const base = fixture('pack.json');
@@ -67,11 +71,11 @@ const attester = keyPair();
 const signHex = (priv: KeyObject, text: string) => `0x${sign(null, Buffer.from(text), priv).toString('hex')}`;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-function signed(body: any): unknown {
+function signed(body: any, by = issuer): unknown {
   const canonical = canonicalize(body);
   return {
     ...body,
-    issuer: { ...base.issuer, publicKey: issuer.pub, signature: signHex(issuer.priv, canonical), canonicalBytesSha256: sha256(canonical) },
+    issuer: { ...base.issuer, publicKey: by.pub, signature: signHex(by.priv, canonical), canonicalBytesSha256: sha256(canonical) },
   };
 }
 
@@ -93,7 +97,7 @@ function custodyAttestation() {
   return { ...body, signature: signHex(attester.priv, canonicalize(body)) };
 }
 
-function pack23(inclusions: Inclusion23[], mutate: (body: any) => void = () => undefined): unknown {
+function pack23(inclusions: Inclusion23[], mutate: (body: any) => void = () => undefined, by = issuer): unknown {
   const { issuer: _issuer, ...rest } = base;
   const statement = `${rest.methodology.statement}\n\n(pack 2.3 test statement)`;
   const body: any = {
@@ -104,7 +108,27 @@ function pack23(inclusions: Inclusion23[], mutate: (body: any) => void = () => u
     methodology: { statementVersion: '2.3', statementSha256: sha256(statement), statement },
   };
   mutate(body);
-  return signed(body);
+  return signed(body, by);
+}
+
+/** Pack 2.4: a 2.3 pack with `environment` and statement version 2.4. */
+function pack24(
+  environment: Environment,
+  inclusions: Inclusion23[],
+  mutate: (body: any) => void = () => undefined,
+  by = issuer,
+): unknown {
+  return pack23(
+    inclusions,
+    (b) => {
+      const statement = `${base.methodology.statement}\n\n(pack 2.4 ${environment} test statement)`;
+      b.packVersion = '2.4';
+      b.environment = environment;
+      b.methodology = { statementVersion: '2.4', statementSha256: sha256(statement), statement };
+      mutate(b);
+    },
+    by,
+  );
 }
 
 function trust(anchors: Array<Record<string, unknown>>): TrustConfig {
@@ -116,8 +140,25 @@ function trust(anchors: Array<Record<string, unknown>>): TrustConfig {
   });
 }
 
+/** The sandbox world: its own issuer, Besu chain 2361 and ChainAnchorV3 on Sepolia. */
+const SEPOLIA = 11_155_111;
+const SANDBOX_BESU = 2361;
+const sandboxIssuer = keyPair();
+
+function sandboxTrust(anchors: Array<Record<string, unknown>>): TrustConfig {
+  return parseTrustConfig({
+    ...baseTrust,
+    environment: 'sandbox',
+    besu: { ...baseTrust.besu, chainId: SANDBOX_BESU },
+    issuers: [{ publicKey: sandboxIssuer.pub, role: 'current' }],
+    identityAttesters: [{ publicKey: attester.pub, role: 'current' }],
+    anchors,
+  });
+}
+
 const v2Trust = { chainId: 1, contract: V2, kind: 'chain-anchor-v2', historyFromAnchorId: 1, fromBlock: 100 };
 const v3Trust = { chainId: 1, contract: V3, kind: 'chain-anchor-v3', historyFromAnchorId: null, fromBlock: 100 };
+const v3Sepolia = { ...v3Trust, chainId: SEPOLIA };
 
 const primary = (periodStart = P): AnchorRef => ({ kind: 'chain-anchor-v3', periodStart, entry: 'primary' });
 const supplement = (i: number, periodStart = P): AnchorRef => ({
@@ -830,9 +871,203 @@ describe('pack 2.3: legacy supplements, snapshots and ordering', () => {
   });
 });
 
+describe('pack 2.4: the signed environment and its binding (SPEC.md §4.0)', () => {
+  const sepolia = (ref: AnchorRef = primary()): Inclusion23 => ({ ...inclusion(ref), ethereumChainId: SEPOLIA });
+  const sandboxPack = (mutate: (body: any) => void = () => undefined) =>
+    pack24('sandbox', [sepolia()], (b) => ((b.witness.besuChainId = SANDBOX_BESU), mutate(b)), sandboxIssuer);
+  const sepoliaChain = () => {
+    const eth = new FakeEthereum(SEPOLIA);
+    eth.addPrimary(V3, P, {}, { block: 200 });
+    return eth;
+  };
+  const mainnet = () => {
+    const eth = new FakeEthereum(1);
+    eth.addPrimary(V3, P, {}, { block: 200 });
+    eth.addV2(V2, 1, {}, { block: 150 });
+    return eth;
+  };
+  /** The production packs: 2.0 and 2.2 on a ChainAnchorV2, 2.3 on a ChainAnchorV3. */
+  const productionPacks = (): Array<[string, unknown]> => {
+    const { issuer: _issuer, ...body20 } = JSON.parse(JSON.stringify(base));
+    body20.inclusions[0].anchorContract = V2;
+    return [
+      ['2.0', signed(body20)],
+      [
+        '2.2',
+        signed({
+          ...body20,
+          packVersion: '2.2',
+          ownerCustodyAttestation: custodyAttestation(),
+          methodology: { ...body20.methodology, statementVersion: '2.2' },
+        }),
+      ],
+      ['2.3', pack23([inclusion(primary(), [1])])],
+    ];
+  };
+
+  it('a sandbox pack verifies under a sandbox trust configuration, labeled sandbox (exit 4)', async () => {
+    const r = await verify(sandboxPack(), sandboxTrust([v3Sepolia]), sepoliaChain());
+    expect(r.reason).toBeNull();
+    expect(r.verdict).toBe('verified');
+    expect(r.environment).toBe('sandbox');
+    expect(r.inclusions[0]).toMatchObject({ ethereumChainId: SEPOLIA, network: 'Sepolia' });
+    expect(r.residualTrust[0]).toBe(SANDBOX_LABEL);
+    expect(r.residualTrust[1]).toMatch(/^The Witnium sandbox's single validator, operated by Witnium/);
+    expect(r.residualTrust.join('\n')).not.toMatch(/honest two-thirds/);
+    expect(exitCode(r)).toBe(4);
+    const text = render(r);
+    expect(text.split('\n')[0]).toBe('verdict: VERIFIED (SANDBOX: test evidence, no evidentiary value)');
+    expect(text).toMatch(/\(chain-anchor-v3\) on Sepolia \(chain 11155111\) 0xa3a3/);
+  });
+
+  it('a sandbox pack under production trust: invalid at the binding, environment null; without the binding, invalid at the issuer, then the Besu chain', async () => {
+    const r = await verify(sandboxPack(), trust([v3Sepolia]), sepoliaChain());
+    expect(r.verdict).toBe('invalid');
+    expect(r.environment).toBeNull();
+    expect(r.reason).toBe(
+      "the pack claims to be Witnium SANDBOX evidence (test evidence, no evidentiary value); this trust configuration is production's",
+    );
+    expect(exitCode(r)).toBe(1);
+
+    // The binding removed (the production configuration relabeled): the
+    // issuer key still refuses it, and with that key added, the Besu chain.
+    const relabeled = { ...trust([v3Sepolia]), environment: 'sandbox' as const };
+    const byIssuer = await verify(sandboxPack(), relabeled, sepoliaChain());
+    expect(byIssuer.reason).toMatch(/issuer key 0x[0-9a-f]{64} is not in the trust configuration/);
+    expect(byIssuer.environment).toBeNull();
+    const withKey = { ...relabeled, issuers: [...relabeled.issuers, { publicKey: sandboxIssuer.pub, role: 'current' as const }] };
+    const byChain = await verify(sandboxPack(), withKey, sepoliaChain());
+    expect(byChain.reason).toBe('the pack is for Besu chain 2361, the trust configuration pins 2360');
+  });
+
+  it('packs 2.0, 2.2 and 2.3 are live evidence: verified under production trust (exit 0), invalid under sandbox trust', async () => {
+    for (const [version, pack] of productionPacks()) {
+      const r = await verify(pack, trust([v2Trust, v3Trust]), mainnet());
+      expect([version, r.reason]).toEqual([version, null]);
+      expect(r.environment).toBe('live');
+      expect(r.inclusions[0].network).toBe('Ethereum mainnet');
+      expect(r.residualTrust[0]).toMatch(/^An honest two-thirds/);
+      expect(exitCode(r)).toBe(0);
+      expect(render(r).split('\n')[0]).toBe('verdict: VERIFIED');
+
+      const s = await verify(pack, sandboxTrust([v2Trust, v3Trust]), mainnet());
+      expect(s.verdict).toBe('invalid');
+      expect(s.environment).toBeNull();
+      expect(s.reason).toBe(`pack ${version} is production evidence; this trust configuration is for the Witnium sandbox`);
+    }
+  });
+
+  it('a 2.4 live pack verifies under production trust (exit 0) and is refused by sandbox trust', async () => {
+    const pack = pack24('live', [inclusion(primary())]);
+    const r = await verify(pack, trust([v3Trust]), mainnet());
+    expect(r.reason).toBeNull();
+    expect(r.environment).toBe('live');
+    expect(exitCode(r)).toBe(0);
+    const s = await verify(pack, sandboxTrust([v3Trust]), mainnet());
+    expect(s.environment).toBeNull();
+    expect(s.reason).toBe(
+      'the pack claims to be production evidence (environment live); this trust configuration is for the Witnium sandbox',
+    );
+  });
+
+  it('environment changed after signing: refused under the production and sandbox configurations', async () => {
+    const flip = (pack: unknown, to: Environment) => ({ ...(pack as object), environment: to });
+    const liveToSandbox = flip(pack24('live', [inclusion(primary())]), 'sandbox');
+    const r1 = await verify(liveToSandbox, trust([v3Trust]), mainnet());
+    expect(r1.reason).toMatch(/the pack claims to be Witnium SANDBOX evidence/);
+    const r2 = await verify(liveToSandbox, sandboxTrust([v3Trust]), mainnet());
+    expect(r2.reason).toMatch(/issuer key .* is not in the trust configuration/);
+    const sandboxToLive = flip(sandboxPack(), 'live');
+    const r3 = await verify(sandboxToLive, trust([v3Sepolia]), sepoliaChain());
+    expect(r3.reason).toMatch(/issuer key .* is not in the trust configuration/);
+    const r4 = await verify(sandboxToLive, sandboxTrust([v3Sepolia]), sepoliaChain());
+    expect(r4.reason).toMatch(/the pack claims to be production evidence/);
+    for (const r of [r1, r2, r3, r4]) expect([r.verdict, r.environment]).toEqual(['invalid', null]);
+  });
+
+  it('the issuer signature covers environment (a configuration that shares one issuer key between environments)', async () => {
+    // Real configurations never share an issuer; this one does, so only the signature can tell.
+    const shared = { ...trust([v3Trust]), environment: 'sandbox' as const };
+    const { issuer: signedBy, ...body } = pack24('live', [inclusion(primary())]) as any;
+    const flipped = { ...body, environment: 'sandbox' };
+    const sameDigest = await verify({ ...flipped, issuer: signedBy }, shared, mainnet());
+    expect(sameDigest.reason).toBe('issuer.canonicalBytesSha256 does not match the pack body');
+    const redigested = { ...flipped, issuer: { ...signedBy, canonicalBytesSha256: sha256(canonicalize(flipped)) } };
+    const r = await verify(redigested, shared, mainnet());
+    expect(r.reason).toBe('the issuer signature does not verify');
+    expect(r.environment).toBeNull();
+  });
+
+  it('the 2.4 schema requires environment, live or sandbox, and statement version 2.4', async () => {
+    const cases: Array<[string, (b: any) => void]> = [
+      ['no environment', (b) => delete b.environment],
+      ['an unknown environment', (b) => (b.environment = 'production')],
+      ['statement version 2.3', (b) => (b.methodology.statementVersion = '2.3')],
+      ['an anchorId inclusion', (b) => ((b.inclusions = [{ ...b.inclusions[0], anchorId: 1 }]), delete b.inclusions[0].anchor)],
+    ];
+    for (const [why, mutate] of cases) {
+      const r = await verify(pack24('live', [inclusion(primary())], mutate), trust([v3Trust]), mainnet());
+      expect([why, r.verdict, r.environment]).toEqual([why, 'invalid', null]);
+      expect(r.reason).toMatch(/^pack does not match pack-schema\.v2\.4: /);
+    }
+    // A 2.3 pack cannot carry environment.
+    const r23 = await verify(pack23([inclusion(primary())], (b) => (b.environment = 'live')), trust([v3Trust]), mainnet());
+    expect(r23.reason).toMatch(/^pack does not match pack-schema\.v2\.3: .*additional properties/);
+  });
+});
+
+describe('pack 2.4: every pack 2.3 branch applies', () => {
+  it('ChainAnchorV3 and ChainAnchorV2 inclusions by reference, E(s) from the logs, the 2.3 result shape', async () => {
+    const eth = new FakeEthereum(1);
+    eth.addV2(V2, 1, {}, { block: 150 });
+    eth.addPrimary(V3, P, {}, { block: 200 });
+    const t = trust([v2Trust, v3Trust]);
+    const r = await verify(pack24('live', [inclusion(primary(), [1]), inclusion(v2(1), [], V2)]), t, eth);
+    expect(r.reason).toBeNull();
+    expect(r.inclusions.map((i) => i.anchor)).toEqual([primary(), v2(1)]);
+    expect(r.inclusions[0].anchorId).toBeNull();
+    // The 2.3 shape names the entry; the V2 anchor (earlier) is the upper bound.
+    expect(r.provenUpperBound).toEqual({
+      ethereumTime: onChain.createdAt,
+      ethereumChainId: 1,
+      anchorContract: V2,
+      anchorId: 1,
+      anchor: v2(1),
+    });
+    const missingPrior = await verify(pack24('live', [inclusion(primary())]), t, eth);
+    expect(missingPrior.reason).toMatch(/S9 needs the history leaves of all 1 earlier history-bearing ChainAnchorV2 anchors/);
+  });
+
+  it('a repeated entry is refused by its reference', async () => {
+    const eth = new FakeEthereum(1);
+    eth.addPrimary(V3, P, {}, { block: 200 });
+    const r = await verify(pack24('live', [inclusion(primary()), inclusion(primary())]), trust([v3Trust]), eth);
+    expect(r.reason).toBe(`inclusion 1:${V3}:v3:${P}:primary appears twice`);
+  });
+
+  it('equal-time inclusions resolve by chain, contract and entry, whatever their order', async () => {
+    const eth = new FakeEthereum(1);
+    eth.addPrimary(V3, P, {}, { block: 200 });
+    eth.addSupplement(V3, P, { refKind: 2, refRoot: ROOT, createdAt: P + DAY + HOUR }, { block: 900 });
+    const r = await verify(pack24('live', [inclusion(supplement(0)), inclusion(primary())]), trust([v3Trust]), eth);
+    expect(r.reason).toBeNull();
+    expect(r.inclusions.map((i) => i.ethereumTime)).toEqual([P + DAY + HOUR, P + DAY + HOUR]);
+    expect(r.provenUpperBound).toMatchObject({ anchor: primary() });
+  });
+
+  it('a legacy supplement is checked after the inclusions, with its checkpoint header', async () => {
+    const eth = new FakeEthereum(1);
+    eth.addSupplement(V3, P, { refKind: 1 }, { block: 900 });
+    const r = await verify(pack24('live', [inclusion(supplement(0))]), trust([v3Trust]), eth);
+    expect(r.reason).toBeNull();
+    expect(r.inclusions[0].notes.join()).toMatch(/LEGACY_ABSENT/);
+  });
+});
+
 describe('pack 2.3 through the JSON-RPC client', () => {
   let server: Server;
   let url: string;
+  let served = 1;
   const methods: string[] = [];
   const primaryLog = anchorV3Interface.encodeEventLog('PrimaryAnchored', [
     H,
@@ -854,7 +1089,7 @@ describe('pack 2.3 through the JSON-RPC client', () => {
         const msg = JSON.parse(body) as { id: number; method: string; params: any[] };
         methods.push(msg.method);
         let result: unknown;
-        if (msg.method === 'eth_chainId') result = '0x1';
+        if (msg.method === 'eth_chainId') result = '0x' + served.toString(16);
         else if (msg.method === 'eth_getBlockByNumber') {
           result = msg.params[0] === 'finalized' ? { number: '0x3e8', timestamp: '0x1' } : null;
         } else if (msg.method === 'eth_getLogs') {
@@ -904,5 +1139,52 @@ describe('pack 2.3 through the JSON-RPC client', () => {
     expect(r.verdict).toBe('verified');
     expect([r.inclusions[0].periodStart, r.inclusions[0].periodEnd]).toEqual([H, H + HOUR]);
     expect(methods).toEqual(expect.arrayContaining(['eth_getLogs', 'eth_getBlockByNumber', 'eth_call']));
+  });
+
+  describe('CLI', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'witnium-chain-verify-v24-'));
+    const write = (name: string, value: unknown) => {
+      const file = join(dir, name);
+      writeFileSync(file, JSON.stringify(value));
+      return file;
+    };
+    let out = '';
+    beforeEach(() => {
+      out = '';
+      vi.spyOn(process.stdout, 'write').mockImplementation((t) => ((out += String(t)), true));
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      served = 1;
+    });
+
+    it('exits 4 for verified sandbox evidence, with the SANDBOX verdict line', async () => {
+      served = SEPOLIA;
+      const pack = pack24(
+        'sandbox',
+        [{ ...inclusion(primary(H)), ethereumChainId: SEPOLIA }],
+        (b) => (b.witness.besuChainId = SANDBOX_BESU),
+        sandboxIssuer,
+      );
+      const code = await main([
+        '--pack', write('sandbox.json', pack),
+        '--trust', write('sandbox-trust.json', sandboxTrust([v3Sepolia])),
+        '--ethereum-rpc', `${SEPOLIA}=${url}`,
+      ]);
+      expect(code).toBe(4);
+      expect(out).toMatch(/^verdict: VERIFIED \(SANDBOX: test evidence, no evidentiary value\)\n/);
+      expect(out).toMatch(/on Sepolia \(chain 11155111\) 0xa3a3/);
+      expect(out).toMatch(/Witnium sandbox: test evidence, no evidentiary value\./);
+    });
+
+    it('exits 0 for a verified 2.4 live pack, and 1 for that pack under sandbox trust', async () => {
+      const pack = write('live.json', pack24('live', [inclusion(primary(H))]));
+      expect(await main(['--pack', pack, '--trust', write('live-trust.json', trust([v3Trust])), '--ethereum-rpc', `1=${url}`])).toBe(0);
+      expect(out).toMatch(/^verdict: VERIFIED\n/);
+      expect(out).toMatch(/on Ethereum mainnet \(chain 1\) 0xa3a3/);
+      out = '';
+      expect(await main(['--pack', pack, '--trust', write('sb-trust.json', sandboxTrust([v3Trust])), '--ethereum-rpc', `1=${url}`, '--json'])).toBe(1);
+      expect(JSON.parse(out)).toMatchObject({ verdict: 'invalid', environment: null });
+    });
   });
 });

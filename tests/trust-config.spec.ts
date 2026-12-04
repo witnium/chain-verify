@@ -1,6 +1,7 @@
 import { parseTrustConfig } from '../src/trust-config';
 
 const valid = () => ({
+  environment: 'live',
   issuers: [{ publicKey: '0x' + '11'.repeat(32), role: 'current' }],
   identityAttesters: [],
   besu: { chainId: 2360, genesisHash: '0x' + '22'.repeat(32), genesisValidators: ['0x' + '01'.repeat(20), '0x' + '02'.repeat(20)] },
@@ -13,8 +14,15 @@ describe('trust configuration', () => {
     expect(parseTrustConfig(valid()).besu.chainId).toBe(2360);
   });
 
+  it.each(['live', 'sandbox'])('keeps the environment %s', (environment) => {
+    expect(parseTrustConfig({ ...valid(), environment }).environment).toBe(environment);
+  });
+
   it.each([
     ['a missing section', (c: any) => delete c.registryCode, /missing field/],
+    ['a missing environment (no default: a 1.x trust file)', (c: any) => delete c.environment, /missing field\(s\) environment/],
+    ['an unknown environment', (c: any) => (c.environment = 'production'), /environment must be live or sandbox/],
+    ['a null environment', (c: any) => (c.environment = null), /environment must be live or sandbox/],
     ['an unknown field', (c: any) => (c.extra = 1), /unknown field/],
     ['no issuer', (c: any) => (c.issuers = []), /at least one key/],
     ['an uppercase key', (c: any) => (c.issuers[0].publicKey = '0x' + 'AA'.repeat(32)), /lowercase/],

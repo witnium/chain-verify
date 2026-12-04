@@ -1,12 +1,14 @@
-# Witnium verification packs 2.0, 2.2 and 2.3: specification
+# Witnium verification packs 2.0, 2.2, 2.3 and 2.4: specification
 
 This document is normative. The JSON schemas are `src/schema/pack-schema.v2.json`
-(2.0), `src/schema/pack-schema.v2.2.json` (2.2) and
-`src/schema/pack-schema.v2.3.json` (2.3). Pack 2.2 is 2.0 plus the
-owner-custody attestation (§4.6). Pack 2.3 is 2.2 with a different way for an
-inclusion to name its anchor and its S9 priors (§5.2); it can name
-ChainAnchorV3 primaries and supplements. The verifier accepts all three and
-dispatches on the exact version string; 2.0's rules are unchanged. Pack 2.1
+(2.0), `src/schema/pack-schema.v2.2.json` (2.2),
+`src/schema/pack-schema.v2.3.json` (2.3) and `src/schema/pack-schema.v2.4.json`
+(2.4). Pack 2.2 is 2.0 plus the owner-custody attestation (§4.6). Pack 2.3 is
+2.2 with a different way for an inclusion to name its anchor and its S9 priors
+(§5.2); it can name ChainAnchorV3 primaries and supplements. Pack 2.4 is 2.3
+plus the signed `environment`, `live` or `sandbox` (§4.0); every other rule is
+2.3's. The verifier accepts all four and dispatches on the exact version
+string; 2.0's rules are unchanged. Pack 2.1
 (the same references, for a ChainAnchorV3 of whole UTC days that was replaced
 before it was deployed) was never issued, and is refused.
 The reference implementation is this package (`@witnium/chain-verify`,
@@ -37,6 +39,19 @@ A verified pack establishes the following:
    (1) is the set that the anchors committed. Every history-bearing anchor
    on that Ethereum chain, up to and including the proving anchor, commits a
    complete prefix of one history (S9).
+6. The evidence comes from the environment the trust configuration is for
+   (§4.0): Witnium production (`live`), or the Witnium sandbox.
+
+**Sandbox packs** (pack 2.4, `environment: "sandbox"`) are test evidence with
+no evidentiary value. A verified sandbox pack shows the same things (1–5)
+about the Witnium sandbox: a Besu network (chain 2361) with one validator,
+operated by Witnium, anchored to Sepolia (Ethereum chain 11155111), a public
+test network. It does not show that anything was witnessed on Witnium's
+production network, and with a single validator run by Witnium, (1) rests on
+Witnium alone. A sandbox pack verifies only under a sandbox trust
+configuration, and production packs only under a production one. Witnium may
+reset the sandbox chain; a pack from before a reset verifies only against the
+sandbox trust configuration of its own genesis.
 
 ## 2. Trust configuration
 
@@ -47,12 +62,17 @@ Witnium publishes its production trust configuration at
 `https://api.witniumchain.com/.well-known/witnium-trust.json`, and the verifier
 package ships a byte-identical copy as `trust/witnium-trust.json`. The two
 copies must stay byte-identical (one SHA-256; the package tests pin it); a
-change to one is a change to both. The verifier never selects a trust
-configuration by itself: the operator passes one explicitly (`--trust
-<path>`, or `parseTrustConfig` in code), and the bundled copy is no default.
+change to one is a change to both. The sandbox's trust configuration
+(`environment: "sandbox"`) will be published the same way, at
+`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json` and in
+the package from verify 2.1.0; this package does not ship it yet. The
+verifier never selects a trust configuration by itself: the operator passes
+one explicitly (`--trust <path>`, or `parseTrustConfig` in code), and the
+bundled copy is no default.
 
 ```json
 {
+  "environment": "live",
   "issuers": [{ "publicKey": "0x<32 bytes>", "role": "current" }],
   "identityAttesters": [{ "publicKey": "0x<32 bytes>", "role": "current" }],
   "besu": {
@@ -65,12 +85,15 @@ configuration by itself: the operator passes one explicitly (`--trust
   ],
   "anchors": [
     { "chainId": 1, "contract": "0x<address>", "kind": "chain-anchor-v2", "historyFromAnchorId": 1, "fromBlock": 21000000 },
-    { "chainId": 1, "contract": "0x<address>", "kind": "chain-anchor-v3", "historyFromAnchorId": null, "fromBlock": 22000000 },
-    { "chainId": 11155111, "contract": "0x<address>", "kind": "chain-anchor-v1", "historyFromAnchorId": null, "fromBlock": null }
+    { "chainId": 1, "contract": "0x<address>", "kind": "chain-anchor-v3", "historyFromAnchorId": null, "fromBlock": 22000000 }
   ]
 }
 ```
 
+- `environment`: `live` (Witnium production) or `sandbox` (the Witnium
+  sandbox). It states which evidence the configuration accepts (§4.0); the
+  verifier never infers it from chain ids or keys. A configuration without it
+  (every one written for verify 1.x) is refused.
 - `registryCode`: a registry's deployment transaction must start with pinned
   creation code. The constructor arguments follow it. Witnium publishes the
   pins of its production deployments. Each pin is the code a deployment used,
@@ -88,6 +111,12 @@ configuration by itself: the operator passes one explicitly (`--trust
   `historyFromAnchorId`); `null` otherwise. Pack 2.3 discovers E(s) from these
   events (§5.2).
 
+Witnium's production configuration (from verify 2.0.0) names Ethereum mainnet
+anchor contracts only: ChainAnchorV3 and ChainAnchorV2. The Sepolia contracts
+production anchored to before 2026-11-14 are retired: a pack with an
+inclusion on them is invalid under it ("the anchor contract is not in the
+trust configuration"), even when it also carries a mainnet inclusion.
+
 Chain 2360's genesis, read from production block 0 (also in
 `tests/fixtures/prod-transition-headers.json`). Authenticate these values
 independently before you rely on them:
@@ -103,14 +132,15 @@ independently before you rely on them:
 
 | Field | Content |
 |---|---|
-| `packVersion` | `"2.0"`, `"2.2"` or `"2.3"` |
+| `packVersion` | `"2.0"`, `"2.2"`, `"2.3"` or `"2.4"` |
+| `environment` | 2.4 only: `"live"` or `"sandbox"`, inside the signed body (§4.0). Packs 2.0 to 2.3 have none: they are production evidence |
 | `witness` | `besuChainId`, `contractAddress`, `registryVersion` (2–5), `witnessId`, `creationBlock`, `creationTxIndex` |
 | `evidence.headers` | Besu headers as `eth_getBlockByNumber` returns them (header fields only), strictly ascending. Every header must be referenced (§4) |
 | `evidence.transactions` | Strictly ordered by `(blockNumber, txIndex)`. Each carries the canonical transaction encoding, the receipt encoding, and Merkle-Patricia proofs of both at key `rlp(txIndex)` |
 | `validatorHistory` | Entries `0…N` (§4.4) |
-| `inclusions` | One per anchor that includes the witness (§5; 2.3: §5.2) |
+| `inclusions` | One per anchor that includes the witness (§5; 2.3 and 2.4: §5.2) |
 | `identityAttestations` | `null` for a pack issued without identity (every public pack); otherwise accounts' attestations for the signer keys that have one |
-| `ownerCustodyAttestation` | 2.2 and 2.3: accounts' owner-custody attestation for a v5 registry, `null` for any other (§4.6) |
+| `ownerCustodyAttestation` | 2.2 to 2.4: accounts' owner-custody attestation for a v5 registry, `null` for any other (§4.6) |
 | `methodology` | Statement version (equal to `packVersion`), its text, and its sha256 |
 | `issuer` | The Ed25519 issuer signature over the RFC 8785 canonical body (everything except `issuer`), plus the body's sha256 |
 
@@ -137,6 +167,27 @@ points is a rejection policy on top of it: without it a small-order key
 message, and registry signing keys come from chain data, where no contract
 can check Ed25519 points. An honest signer produces an R of small order only
 if its nonce hash is 0 mod L (probability about 2⁻²⁵²).
+
+### 4.0 Environment binding
+
+Right after the schema check, before the issuer signature, the environment
+the pack claims is compared with the trust configuration's `environment`.
+Packs 2.0, 2.2 and 2.3 claim `live`: they predate the sandbox and only
+production issues them. Pack 2.4 claims its `environment`.
+
+| Pack | Trust `live` | Trust `sandbox` |
+|---|---|---|
+| 2.0, 2.2, 2.3 | as before | fails, naming the pack's own version: "pack 2.2 is production evidence; this trust configuration is for the Witnium sandbox" |
+| 2.4 `environment: "live"` | as 2.3 | fails: "the pack claims to be production evidence (environment live); this trust configuration is for the Witnium sandbox" |
+| 2.4 `environment: "sandbox"` | fails: "the pack claims to be Witnium SANDBOX evidence (test evidence, no evidentiary value); this trust configuration is production's" | as 2.3, labeled sandbox |
+
+The claim is not authenticated at this point, so the reasons say "claims"; a
+mismatch only refuses, so checking it first cannot make anything pass, and the
+reason names the likely problem instead of the issuer key. The result's
+`environment` is set only after the issuer signature verifies (§4.1), which
+covers `environment` like the rest of the body. Every later check still
+applies: a sandbox pack under production trust also fails on its issuer key,
+its Besu chain id and its anchor contract.
 
 ### 4.1 Issuer and methodology
 
@@ -267,7 +318,7 @@ Each `S_i` is sorted ascending, lowercase and unique.
   - name the registry;
   - contain the creation block in `[validFromBlock, validUntilBlock)`.
 - A signer without an attestation is reported as such.
-- Packs 2.2 (from verify 1.3.0) and 2.3 may carry a Witnium Vault attestation
+- Packs 2.2 (from verify 1.3.0), 2.3 and 2.4 may carry a Witnium Vault attestation
   (`purpose: "witnium-vault"`). It has two more fields, `onBehalfOf: true`
   and `authorizationId` (the person's witnessing authorization), with
   `oauthGrantId: null` and `oauthClientId` naming the Witnium Vault backend
@@ -278,7 +329,7 @@ Each `S_i` is sorted ascending, lowercase and unique.
   signature. Pack 2.0 can't carry one. Verify 1.2.1 and earlier
   reject such a pack as not matching its schema.
 
-### 4.6 Owner-custody attestation (packs 2.2 and 2.3)
+### 4.6 Owner-custody attestation (packs 2.2 to 2.4)
 
 Witnium's signed statement of who held the registry's owner key:
 `{kind: "owner-custody", contractAddress, ownerKey, scheme: "ed25519",
@@ -296,11 +347,11 @@ key, which no signature can prove).
   (§4.3), the deployment transaction's block as `validFromBlock`, and
   `validUntilBlock: null` (v5 has no owner rotation). The creation block must
   not precede `validFromBlock`.
-- It is checked for every 2.2 and 2.3 pack, public ones included (it names no person
+- It is checked for every 2.2, 2.3 and 2.4 pack, public ones included (it names no person
   or organization). Any failure fails the pack.
 - The result reports `ownerCustody: {attestation: "valid", custody,
   attesterPublicKey}`, or `{attestation: "none"}` for 2.0 packs and non-v5
-  2.2 and 2.3 packs; the residual trust's key-custody line states the attested
+  2.2 to 2.4 packs; the residual trust's key-custody line states the attested
   custody.
 
 ## 5. Inclusions (S1–S9)
@@ -374,9 +425,9 @@ For each inclusion `(ethereumChainId, anchorContract, anchorId)`:
   reported beside it, never merged (S8).
 - Anchors on different chains are never compared.
 
-### 5.2 Pack 2.3 inclusions (ChainAnchorV3)
+### 5.2 Pack 2.3 and 2.4 inclusions (ChainAnchorV3)
 
-A 2.3 inclusion is `(ethereumChainId, anchorContract, anchor, witnessProof,
+A 2.3 (and 2.4) inclusion is `(ethereumChainId, anchorContract, anchor, witnessProof,
 historyProof, priorHistoryProofs)`. `anchor` names the entry:
 
 - `{ "kind": "chain-anchor-v1" | "chain-anchor-v2", "anchorId": n }`;
@@ -388,7 +439,7 @@ historyProof, priorHistoryProofs)`. `anchor` names the entry:
 Each prior is `{ anchorContract, anchor: { "kind": "chain-anchor-v2",
 anchorId }, siblings, positions }`.
 
-**One snapshot per chain.** The first time a 2.3 pack needs an Ethereum chain,
+**One snapshot per chain.** The first time a 2.3 or 2.4 pack needs an Ethereum chain,
 the verifier fixes that chain's `finalized` block number. Every read of that
 chain (anchor state, `MAX_LAG`, and the logs E(s) is discovered from) is made
 at that block, so finality advancing meanwhile cannot make state and logs
@@ -496,10 +547,29 @@ The verdict is one of:
 - `inconclusive`: the Ethereum RPC is unavailable or on the wrong chain, or
   an anchor is not finalized. This is never a success.
 
-The CLI exits 0, 1 or 3 respectively, and 2 on usage errors. Every
-`verified` result lists its residual trust:
+The verdict says nothing about the environment: a sandbox pack is `verified`
+under a sandbox trust configuration. The result's `environment` (`live`,
+`sandbox`, or `null` when verification stopped before the issuer signature
+verified) says which. Accept production evidence only when `verdict` is
+`verified` **and** `environment` is `live`.
 
-- an honest two-thirds of validators at the evidence height;
+The CLI exits 0 for verified production evidence, **4** for verified sandbox
+evidence (its first line reads `verdict: VERIFIED (SANDBOX: test evidence, no
+evidentiary value)`), 1 for invalid, 3 for inconclusive, and 2 on usage errors
+(a trust file without `environment` included). A script that accepts exit 0
+only never accepts sandbox evidence.
+
+Each inclusion reports `network`: the name of its Ethereum chain from a fixed
+table (`1` "Ethereum mainnet", `11155111` "Sepolia"), `null` for any other
+chain id. It is a public fact about the chain id, not trust; the chain id is
+always beside it.
+
+Every `verified` result lists its residual trust:
+
+- a sandbox result first says "Witnium sandbox: test evidence, no evidentiary
+  value.";
+- an honest two-thirds of validators at the evidence height (sandbox: the
+  Witnium sandbox's single validator, operated by Witnium);
 - Witnium's anchoring at anchor time;
 - the chosen Ethereum RPC;
 - the trust configuration;
@@ -531,21 +601,32 @@ Refusals (per id in bulk):
   Witnium retired those anchors and issues no pack for it. A witness that
   also has a mainnet anchor gets its pack, without the Sepolia inclusion.
 - An unknown witness gets 404 (`witness_not_found`).
+- Sandbox only: a witness past its retention (sandbox witnesses are deleted
+  90 days after creation) gets 410 (`witness_expired`, with `retainedUntil`).
+  A pack downloaded before keeps verifying, and stays test evidence.
 - A v3 witness that cannot be reconstructed gets 422
   (`witness_unsupported`).
 
 ## 9. Evolution
+
+Pack 2.4 is pack 2.3 plus the signed `environment` (§4.0). The Witnium
+sandbox issues 2.4 only, always `sandbox`. Production keeps issuing 2.2 and
+2.3, which are production evidence by definition; the 2.4 schema allows
+`live` so production can move to 2.4 later without another format change.
+Verify 2.0.0 also requires `environment` in every trust configuration and
+drops the retired Sepolia anchors from Witnium's production one (§2).
 
 Pack 2.3 (§5.2) supports ChainAnchorV3 primaries and supplements of 1 to 24
 whole hours on the same tree and history leaf, with E(s) discovered from
 Ethereum log positions across every history-bearing contract of a chain. The
 chain API's pack builder emits 2.3 for ChainAnchorV3 inclusions.
 
-Results of 2.0 and 2.2 packs keep the 2.0 shape. Results of 2.3 packs also
-name the anchor entry (`anchor`) in `provenUpperBound`,
+Results of 2.0 and 2.2 packs keep the 2.0 shape. Results of 2.3 and 2.4
+packs also name the anchor entry (`anchor`) in `provenUpperBound`,
 `earliestAuthenticated` and every inclusion; `anchorId` is `null` for a
 ChainAnchorV3 entry. Pack 2.2 (§4.6) adds the owner-custody attestation to
-2.0; the chain API emits it once accounts serves the attestation.
+2.0, and 2.3 and 2.4 keep it; the chain API emits it once accounts serves the
+attestation.
 Identity (§4.5, §8) is the same in all of them: `identityAttestations` is `null` or
 an array, and the result's `identity` is `{included: false}` or
 `{included: true, signers}`.

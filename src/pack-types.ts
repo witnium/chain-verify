@@ -1,10 +1,11 @@
 /**
- * Verification packs 2.0, 2.2 and 2.3. The normative definitions are
- * `schema/pack-schema.v2.json`, `schema/pack-schema.v2.2.json` and
- * `schema/pack-schema.v2.3.json` together with SPEC.md; these types mirror
- * them. 2.2 is 2.0 plus the owner-custody attestation. 2.3 is 2.2 with
- * anchor references (`AnchorRef`, which can name a ChainAnchorV3 primary or
- * supplement) and S9 priors for the ChainAnchorV2 members of E(s) only.
+ * Verification packs 2.0, 2.2, 2.3 and 2.4. The normative definitions are
+ * `schema/pack-schema.v2.json`, `schema/pack-schema.v2.2.json`,
+ * `schema/pack-schema.v2.3.json` and `schema/pack-schema.v2.4.json` together
+ * with SPEC.md; these types mirror them. 2.2 is 2.0 plus the owner-custody
+ * attestation. 2.3 is 2.2 with anchor references (`AnchorRef`, which can name
+ * a ChainAnchorV3 primary or supplement) and S9 priors for the ChainAnchorV2
+ * members of E(s) only. 2.4 is 2.3 plus the signed `environment`.
  *
  * Everything the verifier relies on is either recomputed from evidence the
  * pack carries (Besu headers with committed seals, Merkle-Patricia proofs of
@@ -291,4 +292,23 @@ export interface VerificationPack23 {
   ownerCustodyAttestation: OwnerCustodyAttestation | null;
   methodology: PackMethodology23;
   issuer: PackIssuer;
+}
+
+/** Where the issuer says a pack's evidence comes from (SPEC.md §4.0). */
+export type Environment = 'live' | 'sandbox';
+
+export interface PackMethodology24 {
+  statementVersion: '2.4';
+  statementSha256: string;
+  statement: string;
+}
+
+/**
+ * Pack 2.4 = pack 2.3 + `environment`, inside the signed body. Packs 2.0 to
+ * 2.3 are production (`live`) evidence by definition (SPEC.md §4.0).
+ */
+export interface VerificationPack24 extends Omit<VerificationPack23, 'packVersion' | 'methodology'> {
+  packVersion: '2.4';
+  environment: Environment;
+  methodology: PackMethodology24;
 }

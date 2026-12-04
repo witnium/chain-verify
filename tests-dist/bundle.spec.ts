@@ -13,8 +13,7 @@ import { join } from 'path';
 import { JsonRpcEthereumClient } from '../src/anchors';
 import { parseTrustConfig } from '../src/trust-config';
 import { verifyPack } from '../src/verify';
-import { ed25519Verify } from '../src/ed25519';
-import { build as esbuild, type Plugin } from 'esbuild';
+import { build as esbuild } from 'esbuild';
 import { rpcServer } from '../tests/rpc-stub';
 
 const root = join(__dirname, '..');
@@ -82,58 +81,18 @@ describe('dist bundle', () => {
     expect(readFileSync(join(dist, 'THIRD_PARTY_LICENSES.txt'), 'utf8')).toMatch(/^ethers@6\.17\.0 \(MIT\)/m);
   });
 
-  it('a browser build that replaces ./ed25519 and crypto, as Witnium Vault does, still verifies', async () => {
-    // The browser pages' shim rules (web/shims-plugin.mjs here): `crypto`
-    // and `./ed25519` imported from the package's dist are replaced; any
-    // other Node module fails the build. Here the replacements delegate to Node
-    // (this test runs in Node) and count their calls.
-    const shims: Plugin = {
-      name: 'vault-like-shims',
-      setup(b) {
-        b.onResolve({ filter: /^(node:)?crypto$/ }, (args) => {
-          if (!args.importer.startsWith(dist)) throw new Error(`unexpected import of crypto from ${args.importer}`);
-          return { path: 'crypto', namespace: 'shim' };
-        });
-        b.onResolve({ filter: /^\.\/ed25519$/ }, (args) =>
-          args.importer.startsWith(dist) ? { path: 'ed25519', namespace: 'shim' } : undefined,
-        );
-        // As strict as Vault's src/shims/crypto.ts: SHA-256, hex digests only.
-        b.onLoad({ filter: /^crypto$/, namespace: 'shim' }, () => ({
-          contents: `exports.createHash = (algorithm) => {
-            if (algorithm !== 'sha256') throw new Error('the browser build provides only sha256, not ' + algorithm);
-            const h = globalThis.__nodeCrypto.createHash('sha256');
-            const api = {
-              update(d) { h.update(d); return api; },
-              digest(encoding) {
-                if (encoding !== 'hex') throw new Error('the browser build provides only hex digests, not ' + encoding);
-                return h.digest('hex');
-              },
-            };
-            return api;
-          };`,
-          loader: 'js',
-        }));
-        b.onLoad({ filter: /^ed25519$/, namespace: 'shim' }, () => ({
-          contents: 'exports.ed25519Verify = (...a) => { globalThis.__edCalls++; return globalThis.__realEd25519(...a); };',
-          loader: 'js',
-        }));
-      },
-    };
+  it('runs unchanged in a browser: bundled for the browser with no shims, it verifies without Buffer, require or process', async () => {
+    // esbuild fails a browser build that reaches a Node built-in (crypto, fs, …).
     const out = await esbuild({
       entryPoints: [join(dist, 'index.js')],
       bundle: true,
       write: false,
       format: 'cjs',
       platform: 'browser',
-      plugins: [shims],
       logLevel: 'silent',
     });
     const code = out.outputFiles[0].text;
     expect(code).not.toContain('createPublicKey');
-    const g = globalThis as unknown as Record<string, unknown>;
-    g.__nodeCrypto = await import('crypto');
-    g.__realEd25519 = ed25519Verify;
-    g.__edCalls = 0;
     const mod = { exports: {} as typeof import('../src/index') };
     // A browser has no Buffer, require or process.
     new Function('module', 'exports', 'Buffer', 'require', 'process', code)(mod, mod.exports, undefined, undefined, undefined);
@@ -144,6 +103,10 @@ describe('dist bundle', () => {
     });
     expect(result.reason).toBeNull();
     expect(result.verdict).toBe('verified');
-    expect(g.__edCalls).toBeGreaterThan(0);
+    expect(result.environment).toBe('live');
+  });
+
+  it('ships no separate dist/ed25519.js: Ed25519 is inside the bundles', () => {
+    expect(existsSync(join(dist, 'ed25519.js'))).toBe(false);
   });
 });

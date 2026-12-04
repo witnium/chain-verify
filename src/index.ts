@@ -1,10 +1,19 @@
 /**
  * @witnium/chain-verify: independent verification of Witnium verification
- * packs 2.0, 2.2 and 2.3. See SPEC.md for the formats and every rule the
+ * packs 2.0, 2.2, 2.3 and 2.4. See SPEC.md for the formats and every rule the
  * verifier applies.
  */
 
-export { verifyPack, describeRef, residualTrustFor, RESIDUAL_TRUST, METHODOLOGY_VERSION, LOG_RANGE } from './verify';
+export {
+  verifyPack,
+  describeRef,
+  ethereumNetwork,
+  residualTrustFor,
+  RESIDUAL_TRUST,
+  SANDBOX_LABEL,
+  METHODOLOGY_VERSION,
+  LOG_RANGE,
+} from './verify';
 export type { VerifyOptions } from './verify';
 export { parseTrustConfig } from './trust-config';
 export type { TrustConfig, TrustedAnchor, TrustedEd25519Key, AnchorKind } from './trust-config';

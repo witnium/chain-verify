@@ -31,6 +31,8 @@ describe('verifying a chain-API pack standalone', () => {
     const result = await verifyPack(pack, { trust, ethereum: new Map([[1, new JsonRpcEthereumClient(rpc.url)]]) });
     expect(result.reason).toBeNull();
     expect(result.verdict).toBe('verified');
+    expect(result.environment).toBe('live');
+    expect(result.inclusions[0].network).toBe('Ethereum mainnet');
     expect(result.inclusions[0].validatorSet.status).toBe('authenticated');
     expect(rpc.calls).toContain('eth_call');
   });
@@ -73,7 +75,8 @@ describe('verifying a chain-API pack standalone', () => {
     it('exits 0 for a verified pack and states the residual trust', async () => {
       const code = await main(['--pack', write('p.json', pack), '--trust', write('t.json', trust), '--ethereum-rpc', `1=${rpc.url}`]);
       expect(code).toBe(0);
-      expect(out).toMatch(/verdict: VERIFIED/);
+      expect(out).toMatch(/^verdict: VERIFIED\n/);
+      expect(out).toMatch(/on Ethereum mainnet \(chain 1\)/);
       expect(out).toMatch(/honest two-thirds/);
     });
 
@@ -90,6 +93,10 @@ describe('verifying a chain-API pack standalone', () => {
       expect(await main(['--pack', 'x.json'])).toBe(2);
       expect(await main(['--pack', write('p.json', pack), '--trust', write('t.json', trust), '--ethereum-rpc', 'mainnet'])).toBe(2);
       expect(await main(['--pack', write('p.json', pack), '--trust', write('bad.json', { issuers: [] }), '--ethereum-rpc', `1=${rpc.url}`])).toBe(2);
+      // A 1.x trust file (no environment) is a usage error, never a verdict.
+      const { environment: _e, ...oneX } = trust;
+      expect(await main(['--pack', write('p.json', pack), '--trust', write('1x.json', oneX), '--ethereum-rpc', `1=${rpc.url}`])).toBe(2);
+      expect(out).toMatch(/trust configuration: missing field\(s\) environment/);
     });
   });
 });

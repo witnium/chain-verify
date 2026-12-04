@@ -1,14 +1,12 @@
 /**
- * Bundles test/entry.ts as the page bundles src/main.ts (same plugin, platform
- * browser), so the tests run @witnium/chain-verify through the browser shims rather
- * than Node's crypto.
+ * Bundles test/entry.ts as the page bundles src/main.ts (platform browser, no
+ * shims), so the tests run @witnium/chain-verify as the page does.
  */
 import { build } from 'esbuild';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { browserShims } from '../shims-plugin.mjs';
 
 export type Page = typeof import('./entry.js');
 
@@ -20,7 +18,6 @@ export async function loadPage(): Promise<{ page: Page; code: string }> {
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    plugins: [browserShims],
     logLevel: 'warning',
   });
   const code = result.outputFiles[0]!.text;
