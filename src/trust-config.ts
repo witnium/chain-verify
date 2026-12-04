@@ -2,6 +2,10 @@
  * The verifier's trust configuration: everything the verifier takes as
  * given, supplied by the verifier operator and never learned from a pack.
  *
+ *   environment        which evidence the configuration is for: Witnium's
+ *                      production (`live`) or the Witnium sandbox
+ *                      (`sandbox`, test evidence with no evidentiary value);
+ *                      stated by the operator, never inferred (SPEC.md §4.0)
  *   issuers            Ed25519 keys whose pack signatures are accepted
  *   identityAttesters  Ed25519 keys whose identity attestations are accepted
  *   besu               the chain id, genesis hash and genesis validator set
@@ -19,7 +23,7 @@
  */
 
 import type { RegistryCodePin } from './registry';
-import type { RegistryVersion } from './pack-types';
+import type { Environment, RegistryVersion } from './pack-types';
 
 export interface TrustedEd25519Key {
   publicKey: string;
@@ -49,6 +53,7 @@ export interface TrustedAnchor {
 }
 
 export interface TrustConfig {
+  environment: Environment;
   issuers: TrustedEd25519Key[];
   identityAttesters: TrustedEd25519Key[];
   besu: { chainId: number; genesisHash: string; genesisValidators: string[] };
@@ -88,7 +93,9 @@ function keys(value: unknown, where: string): TrustedEd25519Key[] {
 /** Validate untyped JSON as a trust configuration. Throws with the first problem. */
 export function parseTrustConfig(value: unknown): TrustConfig {
   if (!isRecord(value)) throw new Error('trust configuration must be a JSON object');
-  onlyKeys(value, ['issuers', 'identityAttesters', 'besu', 'registryCode', 'anchors'], 'trust configuration');
+  onlyKeys(value, ['environment', 'issuers', 'identityAttesters', 'besu', 'registryCode', 'anchors'], 'trust configuration');
+  const environment = value.environment;
+  if (environment !== 'live' && environment !== 'sandbox') throw new Error('environment must be live or sandbox');
 
   const issuers = keys(value.issuers, 'issuers');
   if (issuers.length === 0) throw new Error('issuers must list at least one key');
@@ -178,6 +185,7 @@ export function parseTrustConfig(value: unknown): TrustConfig {
   });
 
   return {
+    environment,
     issuers,
     identityAttesters,
     besu: { chainId: besu.chainId, genesisHash: besu.genesisHash, genesisValidators },

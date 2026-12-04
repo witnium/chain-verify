@@ -3,13 +3,16 @@
  * witnium-chain-verify --pack <pack.json> --trust <trust.json>
  *                --ethereum-rpc <chainId>=<url> [--ethereum-rpc ...] [--json]
  *
- * Exit codes: 0 verified, 1 invalid, 3 inconclusive, 2 usage or input error.
+ * Exit codes: 0 verified production (live) evidence, 4 verified Witnium
+ * sandbox evidence (test evidence, no evidentiary value), 1 invalid,
+ * 3 inconclusive, 2 usage or input error. A script that accepts only 0
+ * never accepts sandbox evidence.
  */
 
 import { readFileSync } from 'fs';
 import { JsonRpcEthereumClient, EthereumClient } from './anchors';
 import { parseTrustConfig } from './trust-config';
-import { describeRef, verifyPack } from './verify';
+import { describeRef, ethereumNetwork, verifyPack } from './verify';
 import type { VerificationResult } from './result-types';
 
 const USAGE =
@@ -52,9 +55,24 @@ export function parseArgs(argv: string[]): CliArgs {
 
 const hours = (seconds: number): string => `${(seconds / 3600).toFixed(1)} h`;
 
+/** `Sepolia (chain 11155111)`; a chain id the table doesn't name as `Ethereum chain N`. */
+const networkOf = (chainId: number): string => {
+  const name = ethereumNetwork(chainId);
+  return name === null ? `Ethereum chain ${chainId}` : `${name} (chain ${chainId})`;
+};
+
+/** 0 verified live, 4 verified sandbox, 1 invalid, 3 inconclusive. */
+export function exitCode(r: VerificationResult): number {
+  if (r.verdict === 'verified') return r.environment === 'live' ? 0 : 4;
+  return r.verdict === 'invalid' ? 1 : 3;
+}
+
 export function render(r: VerificationResult): string {
   const lines: string[] = [];
-  lines.push(`verdict: ${r.verdict.toUpperCase()}${r.reason ? ` (${r.reason})` : ''}`);
+  const sandbox = r.verdict === 'verified' && r.environment === 'sandbox';
+  lines.push(
+    `verdict: ${r.verdict.toUpperCase()}${sandbox ? ' (SANDBOX: test evidence, no evidentiary value)' : ''}${r.reason ? ` (${r.reason})` : ''}`,
+  );
   const w = r.witness;
   if (w) {
     lines.push(
@@ -75,7 +93,7 @@ export function render(r: VerificationResult): string {
   }
   for (const i of r.inclusions) {
     lines.push(
-      `${describeRef(i.anchor)} (${i.kind}) on chain ${i.ethereumChainId} ${i.anchorContract}`,
+      `${describeRef(i.anchor)} (${i.kind}) on ${networkOf(i.ethereumChainId)} ${i.anchorContract}`,
       `  Ethereum time ${new Date(i.ethereumTime * 1000).toISOString()}, ${hours(i.lagSeconds)} after its period ended${i.lateAnchor ? ' (LATE ANCHOR)' : ''}`,
       `  the Besu block time is corroborated by Ethereum only to within ${hours(i.corroborationWindowSeconds)}`,
       i.validatorSet.status === 'authenticated'
@@ -132,7 +150,7 @@ export async function main(argv: string[]): Promise<number> {
   for (const [chainId, url] of args.rpcs) ethereum.set(chainId, new JsonRpcEthereumClient(url));
   const result = await verifyPack(pack, { trust, ethereum });
   process.stdout.write((args.json ? JSON.stringify(result, null, 2) : render(result)) + '\n');
-  return result.verdict === 'verified' ? 0 : result.verdict === 'invalid' ? 1 : 3;
+  return exitCode(result);
 }
 
 if (require.main === module) {

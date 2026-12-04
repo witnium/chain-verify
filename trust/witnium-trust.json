@@ -1,4 +1,5 @@
 {
+  "environment": "live",
   "issuers": [
     {
       "publicKey": "0xee9f1a98a9724b5572bb50961d902a8040aca9f7f16a3fea480da6cb2eedf2bb",
@@ -87,20 +88,6 @@
       "kind": "chain-anchor-v2",
       "historyFromAnchorId": 1,
       "fromBlock": 26414008
-    },
-    {
-      "chainId": 11155111,
-      "contract": "0xaf87fa82b7413e1111c06c216f1d8d145f1c51ac",
-      "kind": "chain-anchor-v2",
-      "historyFromAnchorId": 1,
-      "fromBlock": 11951658
-    },
-    {
-      "chainId": 11155111,
-      "contract": "0x18783b57028eccd90abae2c29830ef4aa419faf8",
-      "kind": "chain-anchor-v1",
-      "historyFromAnchorId": null,
-      "fromBlock": null
     }
   ]
 }

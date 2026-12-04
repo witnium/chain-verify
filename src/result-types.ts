@@ -1,7 +1,7 @@
 import type { SignerIdentity } from './attestations';
 import type { AnchorKind } from './trust-config';
 import type { OwnerOpKind } from './registry';
-import type { AnchorRef, RegistryVersion } from './pack-types';
+import type { AnchorRef, Environment, RegistryVersion } from './pack-types';
 
 /**
  * - verified: every claim in the pack checked out. Read `inclusions[].validatorSet`
@@ -88,6 +88,12 @@ export type ValidatorSetFinding =
 
 export interface InclusionFinding {
   ethereumChainId: number;
+  /**
+   * The Ethereum network's name from a fixed table of the two Witnium uses
+   * (1 "Ethereum mainnet", 11155111 "Sepolia"); null for any other chain id.
+   * A public fact about the chain id, not trust.
+   */
+  network: string | null;
   anchorContract: string;
   kind: AnchorKind;
   /** The anchor entry (pack 2.0 inclusions: kind and anchorId). */
@@ -126,6 +132,16 @@ export interface VerificationResult {
   verdict: Verdict;
   /** Why the verdict is not `verified`. */
   reason: string | null;
+  /**
+   * Where the evidence comes from, as the issuer signed it (SPEC.md §4.0):
+   * `live` (Witnium production) or `sandbox` (the Witnium sandbox: test
+   * evidence with no evidentiary value). Packs 2.0 to 2.3 are `live`.
+   * Null when verification stopped before the issuer signature verified.
+   * A sandbox pack is `verified` only under a sandbox trust configuration:
+   * accept production evidence only with `verdict === 'verified' &&
+   * environment === 'live'`.
+   */
+  environment: Environment | null;
   witness: WitnessFinding | null;
   inclusions: InclusionFinding[];
   /**

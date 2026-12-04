@@ -1,0 +1,832 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://witnium.tech/schemas/verification-pack/2.4.json",
+  "title": "Witnium verification pack 2.4",
+  "description": "See SPEC.md in @witnium/chain-verify. All hex is lowercase and 0x-prefixed. Pack 2.4 is pack 2.3 plus the signed environment the issuer states for the evidence: live (production) or sandbox (test evidence with no evidentiary value).",
+  "definitions": {
+    "quantity": {
+      "type": "string",
+      "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$"
+    },
+    "bytes32": {
+      "type": "string",
+      "pattern": "^0x[0-9a-f]{64}$"
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^0x[0-9a-f]{40}$"
+    },
+    "data": {
+      "type": "string",
+      "pattern": "^0x([0-9a-f]{2})*$"
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "hash",
+        "parentHash",
+        "sha3Uncles",
+        "miner",
+        "stateRoot",
+        "transactionsRoot",
+        "receiptsRoot",
+        "logsBloom",
+        "difficulty",
+        "gasLimit",
+        "gasUsed",
+        "timestamp",
+        "extraData",
+        "mixHash",
+        "nonce"
+      ],
+      "properties": {
+        "number": {
+          "$ref": "#/definitions/quantity"
+        },
+        "hash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "parentHash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "sha3Uncles": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "miner": {
+          "$ref": "#/definitions/address"
+        },
+        "stateRoot": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "transactionsRoot": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "receiptsRoot": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "logsBloom": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{512}$"
+        },
+        "difficulty": {
+          "$ref": "#/definitions/quantity"
+        },
+        "gasLimit": {
+          "$ref": "#/definitions/quantity"
+        },
+        "gasUsed": {
+          "$ref": "#/definitions/quantity"
+        },
+        "timestamp": {
+          "$ref": "#/definitions/quantity"
+        },
+        "extraData": {
+          "$ref": "#/definitions/data"
+        },
+        "mixHash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{16}$"
+        },
+        "baseFeePerGas": {
+          "$ref": "#/definitions/quantity"
+        },
+        "withdrawalsRoot": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "blobGasUsed": {
+          "$ref": "#/definitions/quantity"
+        },
+        "excessBlobGas": {
+          "$ref": "#/definitions/quantity"
+        },
+        "parentBeaconBlockRoot": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "requestsHash": {
+          "$ref": "#/definitions/bytes32"
+        }
+      }
+    },
+    "evidenceTransaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blockNumber",
+        "txIndex",
+        "transaction",
+        "transactionProof",
+        "receipt",
+        "receiptProof"
+      ],
+      "properties": {
+        "blockNumber": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "txIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transaction": {
+          "$ref": "#/definitions/data"
+        },
+        "transactionProof": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/data"
+          }
+        },
+        "receipt": {
+          "$ref": "#/definitions/data"
+        },
+        "receiptProof": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/data"
+          }
+        }
+      }
+    },
+    "validators": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/address"
+      }
+    },
+    "genesisEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "activationHeight",
+        "activationHeaderHash",
+        "validators"
+      ],
+      "properties": {
+        "index": {
+          "const": 0
+        },
+        "activationHeight": {
+          "const": 0
+        },
+        "activationHeaderHash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "validators": {
+          "$ref": "#/definitions/validators"
+        }
+      }
+    },
+    "transitionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "voteHeight",
+        "voteHeaderHash",
+        "activationHeight",
+        "activationHeaderHash",
+        "validators"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "voteHeight": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "voteHeaderHash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "activationHeight": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "activationHeaderHash": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "validators": {
+          "$ref": "#/definitions/validators"
+        }
+      }
+    },
+    "merklePath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "siblings",
+        "positions"
+      ],
+      "properties": {
+        "siblings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/bytes32"
+          }
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "anchorRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "anchorId"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "chain-anchor-v1",
+                "chain-anchor-v2"
+              ]
+            },
+            "anchorId": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "periodStart",
+            "entry"
+          ],
+          "properties": {
+            "kind": {
+              "const": "chain-anchor-v3"
+            },
+            "periodStart": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 3600
+            },
+            "entry": {
+              "oneOf": [
+                {
+                  "const": "primary"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "supplementIndex"
+                  ],
+                  "properties": {
+                    "supplementIndex": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "priorHistoryProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "anchorContract",
+        "anchor",
+        "siblings",
+        "positions"
+      ],
+      "properties": {
+        "anchorContract": {
+          "$ref": "#/definitions/address"
+        },
+        "anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "anchorId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "chain-anchor-v2"
+            },
+            "anchorId": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "siblings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/bytes32"
+          }
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        }
+      },
+      "description": "The history leaf's path of one ChainAnchorV2 member of E(s). ChainAnchorV3 members need none: the verifier reads their history from their events."
+    },
+    "inclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ethereumChainId",
+        "anchorContract",
+        "anchor",
+        "witnessProof",
+        "historyProof",
+        "priorHistoryProofs"
+      ],
+      "properties": {
+        "ethereumChainId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "anchorContract": {
+          "$ref": "#/definitions/address"
+        },
+        "anchor": {
+          "$ref": "#/definitions/anchorRef"
+        },
+        "witnessProof": {
+          "$ref": "#/definitions/merklePath"
+        },
+        "historyProof": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/merklePath"
+            }
+          ],
+          "description": "The history leaf's path for a history-bearing ChainAnchorV2 anchor; null for ChainAnchorV3 entries and for anchors without a history leaf."
+        },
+        "priorHistoryProofs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/priorHistoryProof"
+          }
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pubkey",
+        "userId",
+        "orgId",
+        "contractAddress",
+        "purpose",
+        "validFromBlock",
+        "validUntilBlock",
+        "oauthGrantId",
+        "oauthClientId",
+        "issuedAt",
+        "attesterPubkey",
+        "signature"
+      ],
+      "properties": {
+        "pubkey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "orgId": {
+          "type": "string"
+        },
+        "contractAddress": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{40}$"
+        },
+        "purpose": {
+          "enum": [
+            "user-permanent",
+            "dashboard",
+            "mcp-ephemeral"
+          ]
+        },
+        "validFromBlock": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validUntilBlock": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "oauthGrantId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oauthClientId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issuedAt": {
+          "type": "string"
+        },
+        "attesterPubkey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{128}$"
+        }
+      },
+      "description": "Signed by accounts as issued; hex spelling is kept exactly as signed and compared case-insensitively."
+    },
+    "witniumVaultAttestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pubkey",
+        "userId",
+        "orgId",
+        "contractAddress",
+        "purpose",
+        "onBehalfOf",
+        "authorizationId",
+        "validFromBlock",
+        "validUntilBlock",
+        "oauthGrantId",
+        "oauthClientId",
+        "issuedAt",
+        "attesterPubkey",
+        "signature"
+      ],
+      "properties": {
+        "pubkey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "orgId": {
+          "type": "string"
+        },
+        "contractAddress": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{40}$"
+        },
+        "purpose": {
+          "const": "witnium-vault"
+        },
+        "onBehalfOf": {
+          "const": true
+        },
+        "authorizationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "validFromBlock": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validUntilBlock": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "oauthGrantId": {
+          "type": "null"
+        },
+        "oauthClientId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issuedAt": {
+          "type": "string"
+        },
+        "attesterPubkey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{128}$"
+        }
+      },
+      "description": "A key Witnium Vault signs with on a person's behalf: userId is that person, oauthClientId the Witnium Vault backend that acted, authorizationId the person's witnessing authorization. Signed by accounts as issued; hex spelling is kept exactly as signed and compared case-insensitively."
+    },
+    "ownerCustodyAttestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "contractAddress",
+        "ownerKey",
+        "scheme",
+        "custody",
+        "validFromBlock",
+        "validUntilBlock",
+        "issuedAt",
+        "attesterPubkey",
+        "signature"
+      ],
+      "properties": {
+        "kind": {
+          "const": "owner-custody"
+        },
+        "contractAddress": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{40}$"
+        },
+        "ownerKey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{64}$"
+        },
+        "scheme": {
+          "const": "ed25519"
+        },
+        "custody": {
+          "enum": [
+            "vendor-managed",
+            "customer-declared"
+          ]
+        },
+        "validFromBlock": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validUntilBlock": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "issuedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attesterPubkey": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{128}$"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "packVersion",
+    "environment",
+    "witness",
+    "evidence",
+    "validatorHistory",
+    "inclusions",
+    "identityAttestations",
+    "ownerCustodyAttestation",
+    "methodology",
+    "issuer"
+  ],
+  "properties": {
+    "packVersion": {
+      "const": "2.4"
+    },
+    "environment": {
+      "enum": [
+        "live",
+        "sandbox"
+      ]
+    },
+    "witness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "besuChainId",
+        "contractAddress",
+        "registryVersion",
+        "witnessId",
+        "creationBlock",
+        "creationTxIndex"
+      ],
+      "properties": {
+        "besuChainId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "contractAddress": {
+          "$ref": "#/definitions/address"
+        },
+        "registryVersion": {
+          "enum": [
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "witnessId": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "creationBlock": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "creationTxIndex": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "headers",
+        "transactions"
+      ],
+      "properties": {
+        "headers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/header"
+          }
+        },
+        "transactions": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/definitions/evidenceTransaction"
+          }
+        }
+      }
+    },
+    "validatorHistory": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Entry i at position i; entry 0 is the genesis entry.",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/genesisEntry"
+          },
+          {
+            "$ref": "#/definitions/transitionEntry"
+          }
+        ]
+      }
+    },
+    "inclusions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/inclusion"
+      }
+    },
+    "identityAttestations": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/attestation"
+              },
+              {
+                "$ref": "#/definitions/witniumVaultAttestation"
+              }
+            ]
+          }
+        }
+      ],
+      "description": "null: issued without identity (public pack). An array: the attestations accounts holds for the signer keys."
+    },
+    "methodology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statementVersion",
+        "statementSha256",
+        "statement"
+      ],
+      "properties": {
+        "statementVersion": {
+          "const": "2.4"
+        },
+        "statementSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "publicKey",
+        "validFrom",
+        "validUntil",
+        "signature",
+        "canonicalBytesSha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "publicKey": {
+          "$ref": "#/definitions/bytes32"
+        },
+        "validFrom": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validUntil": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{128}$"
+        },
+        "canonicalBytesSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "ownerCustodyAttestation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/ownerCustodyAttestation"
+        }
+      ],
+      "description": "Witnium's signed statement of who held the registry's owner key (accounts). Non-null exactly for v5 registries."
+    }
+  }
+}

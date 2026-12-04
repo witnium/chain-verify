@@ -1,8 +1,10 @@
 /**
- * Verify a verification pack 2.0, 2.2 or 2.3 (SPEC.md).
+ * Verify a verification pack 2.0, 2.2, 2.3 or 2.4 (SPEC.md).
  *
  * Order of checks:
- *   1. shape (JSON schema), issuer signature (trusted key), methodology hash
+ *   1. shape (JSON schema); 1b. the environment the pack claims against the
+ *      trust configuration's (SPEC.md §4.0); issuer signature (trusted key),
+ *      methodology hash
  *   2. Besu headers: every header's hash recomputed from its fields
  *   3. transactions and receipts: Merkle-Patricia proofs against their
  *      headers; every referenced transaction succeeded
@@ -26,17 +28,20 @@
  * are `inconclusive`; everything else that fails is `invalid`.
  */
 
-import { createHash } from 'crypto';
 import Ajv from 'ajv';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { CanonicalizationError, canonicalize } from './canonical-json';
 import { ed25519Verify } from './ed25519';
 import packSchema from './schema/pack-schema.v2.json';
 import packSchema22 from './schema/pack-schema.v2.2.json';
 import packSchema23 from './schema/pack-schema.v2.3.json';
+import packSchema24 from './schema/pack-schema.v2.4.json';
 import { OwnerCustodyError, checkOwnerCustody, type OwnerCustody } from './owner-custody';
 import type {
   AnchorRef,
   BesuHeader,
+  Environment,
   HistoryEntry,
   Inclusion,
   Inclusion23,
@@ -44,6 +49,7 @@ import type {
   VerificationPack,
   VerificationPack22,
   VerificationPack23,
+  VerificationPack24,
 } from './pack-types';
 import { EvidenceError, ProvenTransaction, proveTransaction } from './besu-evidence';
 import { HeaderError, headerNumber, headerTimestamp } from './qbft';
@@ -126,6 +132,27 @@ const ajv = new Ajv({ allErrors: true, strict: true });
 const validateShape = ajv.compile(packSchema);
 const validateShape22 = ajv.compile(packSchema22);
 const validateShape23 = ajv.compile(packSchema23);
+const validateShape24 = ajv.compile(packSchema24);
+
+type PackVersion = '2.0' | '2.2' | '2.3' | '2.4';
+
+/**
+ * Packs 2.3 and 2.4 name each inclusion's anchor entry by reference
+ * (ChainAnchorV3 too) and take E(s) from the logs (SPEC.md §5.2); packs 2.0
+ * and 2.2 name anchors by id. The one place that decides it.
+ */
+const namesAnchorEntries = (v: PackVersion): boolean => v === '2.3' || v === '2.4';
+
+/** The two Ethereum networks Witnium uses, by chain id: a public fact, not trust. */
+const ETHEREUM_NETWORKS: ReadonlyMap<number, string> = new Map([
+  [1, 'Ethereum mainnet'],
+  [11155111, 'Sepolia'],
+]);
+
+/** The network's name for an Ethereum chain id; null for any chain id not in the table. */
+export function ethereumNetwork(chainId: number): string | null {
+  return ETHEREUM_NETWORKS.get(chainId) ?? null;
+}
 
 /** Blocks per eth_getLogs request during E(s) discovery. */
 export const LOG_RANGE = 10_000;
@@ -142,19 +169,50 @@ export const RESIDUAL_TRUST = [
 
 const KEY_CUSTODY_GENERIC = RESIDUAL_TRUST[RESIDUAL_TRUST.length - 1];
 
-/** The residual trust with the key-custody line for what pack 2.2 attests (SPEC.md §4.6). */
-export function residualTrustFor(custody: OwnerCustody): string[] {
+/** A verified sandbox result's first line (SPEC.md §4.0, §7). */
+export const SANDBOX_LABEL = 'Witnium sandbox: test evidence, no evidentiary value.';
+
+const SANDBOX_VALIDATOR =
+  "The Witnium sandbox's single validator, operated by Witnium: the committed seals prove that it signed these blocks, not that they are the only ones it signed.";
+
+/**
+ * The residual trust of a verified result: the key-custody line for what
+ * packs 2.2 to 2.4 attest (SPEC.md §4.6) and, for sandbox evidence, the
+ * sandbox label first and the sandbox's single validator (SPEC.md §7).
+ */
+export function residualTrustFor(custody: OwnerCustody, environment: Environment): string[] {
   const line =
     custody.attestation === 'none'
       ? KEY_CUSTODY_GENERIC
       : custody.custody === 'vendor-managed'
         ? 'Witnium held the owner key (Witnium-attested): Witnium could have authorized the signing keys of this contract.'
         : 'Witnium declares that it did not receive the owner private key; this is not cryptographically provable. Owner operations lacking a valid owner signature are reported by this verifier.';
-  return [...RESIDUAL_TRUST.slice(0, -1), line];
+  const lines = [...RESIDUAL_TRUST.slice(0, -1), line];
+  return environment === 'live' ? lines : [SANDBOX_LABEL, SANDBOX_VALIDATOR, ...lines.slice(1)];
+}
+
+/**
+ * Step 1b (SPEC.md §4.0): the environment the pack claims against the one the
+ * trust configuration is for. It runs before the issuer signature so the
+ * reason names the likely problem; the claim is not authenticated yet, which
+ * is why the reasons say "claims". A refusal only: nothing passes because of it.
+ */
+function bindEnvironment(packVersion: PackVersion, claimed: Environment, trusted: Environment): void {
+  if (claimed === trusted) return;
+  if (claimed === 'sandbox') {
+    throw invalid(
+      "the pack claims to be Witnium SANDBOX evidence (test evidence, no evidentiary value); this trust configuration is production's",
+    );
+  }
+  throw invalid(
+    packVersion === '2.4'
+      ? 'the pack claims to be production evidence (environment live); this trust configuration is for the Witnium sandbox'
+      : `pack ${packVersion} is production evidence; this trust configuration is for the Witnium sandbox`,
+  );
 }
 
 function sha256Hex(s: string): string {
-  return createHash('sha256').update(s).digest('hex');
+  return bytesToHex(sha256(utf8ToBytes(s)));
 }
 
 const posKey = (block: number, txIndex: number) => `${block}/${txIndex}`;
@@ -165,6 +223,7 @@ export async function verifyPack(pack: unknown, options: VerifyOptions): Promise
   const result: VerificationResult = {
     verdict: 'invalid',
     reason: null,
+    environment: null,
     witness: null,
     inclusions: [],
     provenUpperBound: null,
@@ -219,14 +278,24 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
     throw invalid('pack 2.1 is not accepted: it was never issued; ChainAnchorV3 inclusions are pack 2.3');
   }
   const [validate, schemaName] =
-    version === '2.3' ? [validateShape23, 'v2.3'] : version === '2.2' ? [validateShape22, 'v2.2'] : [validateShape, 'v2'];
+    version === '2.4'
+      ? [validateShape24, 'v2.4']
+      : version === '2.3'
+        ? [validateShape23, 'v2.3']
+        : version === '2.2'
+          ? [validateShape22, 'v2.2']
+          : [validateShape, 'v2'];
   if (!validate(raw)) {
     const errs = (validate.errors ?? []).slice(0, 5).map((e) => `${e.instancePath || '/'} ${e.message}`);
     throw invalid(`pack does not match pack-schema.${schemaName}: ${errs.join('; ')}`);
   }
-  const pack = raw as unknown as VerificationPack | VerificationPack22 | VerificationPack23;
-  // Packs 2.0 and 2.2 name anchors by id; 2.3 by reference (ChainAnchorV3 too).
-  const anchorV2Inclusions = pack.packVersion !== '2.3';
+  const pack = raw as unknown as VerificationPack | VerificationPack22 | VerificationPack23 | VerificationPack24;
+  // Packs 2.0 to 2.3 are production evidence by definition; 2.4 states it.
+  const claimed: Environment = pack.packVersion === '2.4' ? pack.environment : 'live';
+  bindEnvironment(pack.packVersion, claimed, trust.environment);
+  // Packs 2.0 and 2.2 name anchors by id; 2.3 and 2.4 by reference (ChainAnchorV3 too).
+  const entryRefs = namesAnchorEntries(pack.packVersion);
+  const anchorV2Inclusions = !entryRefs;
   const { issuer, ...body } = pack;
   let canonicalBody: string;
   try {
@@ -244,6 +313,7 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
   if (!ed25519Verify(new TextEncoder().encode(canonicalBody), issuer.signature, issuer.publicKey)) {
     throw invalid('the issuer signature does not verify');
   }
+  result.environment = claimed;
   if (pack.methodology.statementVersion !== pack.packVersion) {
     throw invalid(`methodology version ${pack.methodology.statementVersion} is not ${pack.packVersion}`);
   }
@@ -491,21 +561,21 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
   const seenInclusions = new Set<string>();
   for (const inc of pack.inclusions) {
     const ref: AnchorRef =
-      pack.packVersion === '2.3'
+      entryRefs
         ? (inc as Inclusion23).anchor
         : { kind: 'chain-anchor-v2', anchorId: (inc as Inclusion).anchorId };
     const key = `${inc.ethereumChainId}:${refKey(inc.anchorContract, ref)}`;
     if (seenInclusions.has(key)) throw invalid(`inclusion ${key} appears twice`);
     seenInclusions.add(key);
     result.inclusions.push(
-      pack.packVersion === '2.3'
+      entryRefs
         ? await verifyInclusion23(inc as Inclusion23, ctx)
         : await verifyInclusion(inc as Inclusion, ctx),
     );
   }
-  if (pack.packVersion === '2.3') checkAllHeadersUsed();
+  if (entryRefs) checkAllHeadersUsed();
   // Earliest Ethereum time first. Ties: packs 2.0 and 2.2 by anchor id, as
-  // before; pack 2.3 by chain, contract and entry, so the pack's order never decides.
+  // before; packs 2.3 and 2.4 by chain, contract and entry, so the pack's order never decides.
   const tieKey = (i: InclusionFinding) => `${i.ethereumChainId}:${refKey(i.anchorContract, i.anchor)}`;
   const byTime = [...result.inclusions].sort((a, b) =>
     a.ethereumTime !== b.ethereumTime
@@ -543,7 +613,7 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
       : null;
   }
 
-  // ── 8. owner custody (packs 2.2, 2.3), before the identity early return
+  // ── 8. owner custody (packs 2.2 to 2.4), before the identity early return
   if (pack.packVersion !== '2.0') {
     try {
       result.ownerCustody = checkOwnerCustody(
@@ -564,7 +634,7 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
   } else {
     result.ownerCustody = { attestation: 'none' };
   }
-  result.residualTrust = residualTrustFor(result.ownerCustody);
+  result.residualTrust = residualTrustFor(result.ownerCustody, claimed);
 
   // ── 9. identity ─────────────────────────────────────────────────────
   if (pack.identityAttestations === null) {
@@ -583,7 +653,7 @@ async function run(raw: unknown, options: VerifyOptions, result: VerificationRes
 
 interface InclusionContext {
   options: VerifyOptions;
-  packVersion: '2.0' | '2.2' | '2.3';
+  packVersion: PackVersion;
   history: HistoryEntry[];
   chained: string[];
   witness: WitnessFinding;
@@ -899,6 +969,7 @@ async function verifyInclusion(inc: Inclusion, ctx: InclusionContext): Promise<I
 
   return {
     ethereumChainId: inc.ethereumChainId,
+    network: ethereumNetwork(inc.ethereumChainId),
     anchorContract: inc.anchorContract,
     kind: trusted.kind,
     anchor: { kind: trusted.kind, anchorId: inc.anchorId },
@@ -1095,7 +1166,7 @@ function committedHistoryMatches(ctx: InclusionContext, a: HistoryAnchor): boole
   return a.history!.index === n && a.history!.head === ctx.chained[n];
 }
 
-/** Pack 2.3: one inclusion, with E(s) discovered from the logs (S9.1). */
+/** Packs 2.3 and 2.4: one inclusion, with E(s) discovered from the logs (S9.1). */
 async function verifyInclusion23(inc: Inclusion23, ctx: InclusionContext): Promise<InclusionFinding> {
   const ref = inc.anchor;
   const label = `inclusion in ${describeRef(ref)} on ${inc.anchorContract} (chain ${inc.ethereumChainId})`;
@@ -1247,6 +1318,7 @@ async function verifyInclusion23(inc: Inclusion23, ctx: InclusionContext): Promi
   const periodLength = ref.kind === 'chain-anchor-v3' ? entry.periodEnd - entry.periodStart : PERIOD_SECONDS;
   return {
     ethereumChainId: inc.ethereumChainId,
+    network: ethereumNetwork(inc.ethereumChainId),
     anchorContract: inc.anchorContract,
     kind: trusted.kind,
     anchor: ref,
