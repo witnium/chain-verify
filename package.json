@@ -1,6 +1,6 @@
 {
   "name": "@witnium/chain-verify",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Independent verifier for Witnium verification packs 2.0, 2.2 (owner custody), 2.3 (ChainAnchorV3) and 2.4 (signed environment, live or sandbox): Besu evidence with QBFT seals, Merkle-Patricia proofs, the anchored validator history and Ethereum anchors read through your own RPC.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -41,7 +41,8 @@
     "dist",
     "README.md",
     "SPEC.md",
-    "trust/witnium-trust.json"
+    "trust/witnium-trust.json",
+    "trust/witnium-sandbox-trust.json"
   ],
   "engines": {
     "node": ">=20"

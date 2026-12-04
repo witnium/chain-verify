@@ -117,6 +117,14 @@ production anchored to before 2026-11-14 are retired: a pack with an
 inclusion on them is invalid under it ("the anchor contract is not in the
 trust configuration"), even when it also carries a mainnet inclusion.
 
+Witnium's sandbox configuration (from verify 2.1.0,
+`trust/witnium-sandbox-trust.json`) has `environment: "sandbox"`, its own
+issuer and identity-attester keys (none shared with production), the sandbox
+Besu network (chain 2361, one validator) and one anchor contract, the
+sandbox ChainAnchorV3 on Sepolia (chain 11155111). A sandbox reset means a new
+genesis and a new file; the retired file stays in the package under
+`trust/sandbox-archive/<genesisHash>.json`, unchanged.
+
 Chain 2360's genesis, read from production block 0 (also in
 `tests/fixtures/prod-transition-headers.json`). Authenticate these values
 independently before you rely on them:
