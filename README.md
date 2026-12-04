@@ -157,6 +157,15 @@ npx witnium-chain-verify --pack sandbox-pack.json \
   --ethereum-rpc 11155111=https://your-sepolia-node.example
 ```
 
+The Sepolia RPC must serve `eth_getLogs` from the sandbox anchor contract's
+`fromBlock` in the trust file. Many free public Sepolia endpoints keep only
+recent history and refuse that range (for example "pruned history"); the
+verifier then reports INCONCLUSIVE (exit 3), not INVALID. Use your own node, a
+provider plan with archive or full log history, or a public gateway that
+serves it: `https://sepolia.gateway.tenderly.co` did when we checked on
+2026-12-04. Public endpoints change without notice; if one refuses, try
+another before suspecting the pack.
+
 ## What a verified result rests on
 
 - An honest two-thirds of the Besu validators at the evidence height.
