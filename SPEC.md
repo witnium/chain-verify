@@ -63,9 +63,9 @@ Witnium publishes its production trust configuration at
 package ships a byte-identical copy as `trust/witnium-trust.json`. The two
 copies must stay byte-identical (one SHA-256; the package tests pin it); a
 change to one is a change to both. The sandbox's trust configuration
-(`environment: "sandbox"`) will be published the same way, at
-`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json` and in
-the package from verify 2.1.0; this package does not ship it yet. The
+(`environment: "sandbox"`) is published the same way, at
+`https://sandbox-api.witniumchain.com/.well-known/witnium-trust.json`, and the
+package ships it as `trust/witnium-sandbox-trust.json` (from verify 2.1.0). The
 verifier never selects a trust configuration by itself: the operator passes
 one explicitly (`--trust <path>`, or `parseTrustConfig` in code), and the
 bundled copy is no default.
