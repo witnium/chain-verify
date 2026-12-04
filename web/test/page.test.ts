@@ -1,6 +1,6 @@
 /**
  * The page's verification and report, end to end in Node: the page's code
- * bundled through its own browser shims (test/page-bundle.ts), on the chain
+ * bundled for the browser as the page is (test/page-bundle.ts), on the chain
  * API's fixture pack read through the real JSON-RPC client against a local
  * stub, and on a real Chain pack 2.3 with the bundled trust file and recorded
  * Ethereum answers.
@@ -99,7 +99,7 @@ function links(n: VNode | string): string[] {
 }
 
 describe('the bundle the tests run', () => {
-  it('uses the browser shims, not Node crypto', () => {
+  it('is plain JavaScript: no Node crypto, no shims', () => {
     expect(code).not.toMatch(
       /require\(["'](node:)?crypto["']\)|from ["'](node:)?crypto["']/,
     );
@@ -114,7 +114,7 @@ describe('a verified chain-API pack', () => {
     ({ outcome, text } = await verifyText(runOf(PACK, REGISTRY)));
   });
 
-  it('verifies through the shimmed bundle and the JSON-RPC client', () => {
+  it('verifies through the browser bundle and the JSON-RPC client', () => {
     expect(outcome).toMatchObject({
       verdict: 'verified',
       reason: null,
@@ -154,6 +154,33 @@ describe('a verified chain-API pack', () => {
       expect(text).toContain(line);
     expect(text).toContain('(entered by you)');
     expect(text).not.toContain('taken from the pack');
+  });
+
+  it('shows the environment the verifier established: production (live)', () => {
+    expect(outcome.chain.environment).toBe('live');
+    expect(text).toContain('Environment');
+    expect(text).toContain('Witnium production (live).');
+    expect(text).not.toContain('SANDBOX');
+  });
+
+  it('labels a verified sandbox result as test evidence with no evidentiary value', () => {
+    // The page bundles the production trust file, under which a sandbox pack is invalid; the
+    // report still labels a sandbox result (one a sandbox trust file verified) wherever it shows one.
+    const sandbox: Outcome = {
+      ...outcome,
+      chain: { ...outcome.chain, environment: 'sandbox' },
+    };
+    const tree = page.report(sandbox, {
+      run: runOf(PACK, REGISTRY),
+      build: BUILD,
+      checkedAt: CHECKED_AT,
+    });
+    const sandboxText = page.toText(tree);
+    expect(sandboxText).toContain('Verified: SANDBOX test evidence');
+    expect(sandboxText).toContain(
+      'Witnium sandbox: test evidence, no evidentiary value.',
+    );
+    expect(JSON.stringify(tree)).toContain('banner verified sandbox');
   });
 
   it('does not name an endpoint that is not a suggested one, not even by host', () => {
@@ -230,7 +257,7 @@ describe('a tampered pack', () => {
       (p: Record<string, any>) => (p.witness.creationTxIndex += 1),
     ],
     [
-      'a forged issuer signature (Ed25519, through the shim)',
+      'a forged issuer signature (Ed25519, in the browser bundle)',
       (p: Record<string, any>) =>
         (p.issuer.signature = p.issuer.signature.replace(/.$/, (c: string) =>
           c === '0' ? '1' : '0',
@@ -544,9 +571,10 @@ describe('what the page reads from a pack before verifying', () => {
       PACK,
       page.parseTrustConfig(page.bundledTrust),
     );
+    // 2.0.0: the bundled trust file names Ethereum mainnet only.
     expect(bundled).toMatchObject({
       requiredChains: [1],
-      optionalChains: [11155111],
+      optionalChains: [],
     });
     const untrusted = page.inspect(
       tamper((p) => (p.inclusions[0].ethereumChainId = 5)),

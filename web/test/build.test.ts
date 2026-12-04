@@ -3,13 +3,9 @@
  * font, and a CSP that runs only its own inline script.
  */
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildPage } from '../build.mjs';
-import { browserShims } from '../shims-plugin.mjs';
 
 const rootPkg = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
@@ -48,10 +44,14 @@ describe('the built page', async () => {
   it('carries the published trust file inline', () => {
     // The digest @witnium/chain-verify's README publishes for trust/witnium-trust.json.
     expect(trustSha256).toBe(
-      '72f4f037a900c3e765557f7f241aaf1dc40902f7485cea9ceea28d1f28081ecc',
+      '5a89b03641ee1f4ceebe1e3e1fe6ab22fcdb716c26bdff362b91ca970eec78ad',
     );
     expect(html.includes('0x1adbb5526155b949bf6f22210d1c07f710fe2a6b')).toBe(
       true,
+    );
+    // 2.0.0: the retired Sepolia anchors are out of the trust file.
+    expect(html.includes('0xaf87fa82b7413e1111c06c216f1d8d145f1c51ac')).toBe(
+      false,
     );
   });
 
@@ -70,35 +70,5 @@ describe('the built page', async () => {
 
   it('[hidden] always hides, whatever the element’s own display', () => {
     expect(html.includes('[hidden] { display: none !important; }')).toBe(true);
-  });
-});
-
-describe('the browser shims', () => {
-  it('fail a build in which the package’s ed25519 module was never replaced', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'chain-verify-web-'));
-    const entry = join(dir, 'entry.js');
-    writeFileSync(entry, 'export const x = 1;\n');
-    await expect(
-      build({ entryPoints: [entry], bundle: true, write: false, plugins: [browserShims], logLevel: 'silent' }),
-    ).rejects.toThrow(/the ed25519 shim never applied/);
-  });
-
-  it('fail a build that would bundle the package’s Node ed25519.js', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'chain-verify-web-'));
-    const entry = join(dir, 'entry.js');
-    const nodeEd25519 = new URL('../../dist/ed25519.js', import.meta.url).pathname;
-    writeFileSync(entry, `export * from ${JSON.stringify(nodeEd25519)};\n`);
-    await expect(
-      build({ entryPoints: [entry], bundle: true, write: false, plugins: [browserShims], logLevel: 'silent' }),
-    ).rejects.toThrow(/would be bundled: the ed25519 shim did not apply/);
-  });
-
-  it('fail a build that imports crypto from anywhere but the package’s dist/', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'chain-verify-web-'));
-    const entry = join(dir, 'entry.js');
-    writeFileSync(entry, "import { createHash } from 'crypto'; export { createHash };\n");
-    await expect(
-      build({ entryPoints: [entry], bundle: true, write: false, plugins: [browserShims], logLevel: 'silent' }),
-    ).rejects.toThrow(/unexpected import of crypto/);
   });
 });

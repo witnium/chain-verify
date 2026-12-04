@@ -5,6 +5,8 @@
  */
 import {
   describeRef,
+  ethereumNetwork,
+  SANDBOX_LABEL,
   type InclusionFinding,
   type VerificationResult,
 } from '@witnium/chain-verify';
@@ -33,12 +35,19 @@ const duration = (seconds: number) =>
     : `${(seconds / 3600).toFixed(1)} hours`;
 const hex0x = (s: string) => (s.startsWith('0x') ? s : `0x${s}`);
 
-const CHAIN_NAMES: Record<number, string> = {
-  1: 'Ethereum mainnet',
-  11155111: 'Ethereum Sepolia (test network)',
-};
+/** The verifier's name for the network (Ethereum mainnet, Sepolia), else `Ethereum chain N`. */
 export const chainName = (id: number) =>
-  CHAIN_NAMES[id] ?? `Ethereum chain ${id}`;
+  ethereumNetwork(id) ?? `Ethereum chain ${id}`;
+
+/** What the verifier established about where the evidence comes from (SPEC.md §4.0). */
+const ENVIRONMENT = {
+  live: 'Witnium production (live).',
+  sandbox: SANDBOX_LABEL,
+} as const;
+const environmentShown = (r: VerificationResult) =>
+  r.environment === null
+    ? 'Not established: the verifier stopped before it checked the issuer signature.'
+    : ENVIRONMENT[r.environment];
 
 /** A suggested endpoint by its host; any other only as UNNAMED_ENDPOINT (endpoints.ts). */
 const endpointShown = (url: string): Child[] => {
@@ -68,21 +77,27 @@ const CUSTODY = {
 } as const;
 
 function banner(o: Outcome): VNode {
+  // A sandbox pack verifies only under a sandbox trust file; its result is never production evidence.
+  const sandbox = o.verdict === 'verified' && o.chain.environment === 'sandbox';
   const title =
     o.verdict === 'verified'
-      ? 'Verified'
+      ? sandbox
+        ? 'Verified: SANDBOX test evidence'
+        : 'Verified'
       : o.verdict === 'invalid'
         ? 'Not verified'
         : 'Could not finish';
   const text =
     o.verdict === 'verified'
-      ? 'Every check passed. The witness, the Witnium Chain block that records it and the Ethereum anchor agree, and the witness is on the registry below.'
+      ? sandbox
+        ? `${SANDBOX_LABEL} Every check passed under a Witnium sandbox trust file: the witness, the sandbox chain block that records it and the Ethereum anchor agree, and the witness is on the registry below. It proves nothing as evidence.`
+        : 'Every check passed. The witness, the Witnium Chain block that records it and the Ethereum anchor agree, and the witness is on the registry below.'
       : o.verdict === 'invalid'
         ? 'A check failed: the pack does not prove what it claims, or not for the registry entered.'
         : 'The verifier could not read what it needs from Ethereum: the endpoint refused or failed, the anchor is not final yet, or it needs an endpoint for another chain (see the reason). This is not a failure of the evidence: try again, or try another endpoint.';
   return h(
     'div',
-    { class: `banner ${o.verdict}` },
+    { class: `banner ${o.verdict}${sandbox ? ' sandbox' : ''}` },
     h('h2', {}, title),
     h('p', {}, text),
     o.reason ? h('p', { class: 'reason' }, 'Reason: ', code(o.reason)) : null,
@@ -187,7 +202,7 @@ function anchorStep(i: InclusionFinding, n: number, of: number): VNode {
               i.anchorContract,
             )
           : code(i.anchorContract),
-        ` on ${chainName(i.ethereumChainId)}`,
+        ` on ${i.network ?? `Ethereum chain ${i.ethereumChainId}`}`,
       ),
       row(
         'Recorded on Ethereum',
@@ -311,6 +326,7 @@ export function report(o: Outcome, ctx: Context): VNode {
       h('h3', {}, 'How this was checked'),
       facts(
         row('Verification pack', run.packName),
+        row('Environment', environmentShown(c)),
         row(
           'Registry',
           code(run.registry.address),

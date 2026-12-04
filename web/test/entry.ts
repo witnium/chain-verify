@@ -1,7 +1,7 @@
 /**
- * What the tests run of the page, bundled by test/page-bundle.ts through the
- * page's own esbuild plugin: @witnium/chain-verify with the browser crypto and
- * Ed25519 shims, the bundled trust file, and the page's check and report.
+ * What the tests run of the page, bundled by test/page-bundle.ts as the page
+ * is: @witnium/chain-verify (plain JavaScript, no shims), the bundled trust
+ * file, and the page's check and report.
  */
 export {
   JsonRpcEthereumClient,
