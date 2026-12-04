@@ -146,7 +146,7 @@ export interface VerificationResult {
   inclusions: InclusionFinding[];
   /**
    * S2: the earliest inclusion's Ethereum time. Pack 2.0 and 2.2 results
-   * keep the 2.0 shape; pack 2.3 results also name the anchor entry
+   * keep the 2.0 shape; pack 2.3 and 2.4 results also name the anchor entry
    * (`anchor`), whose anchorId is null for a ChainAnchorV3 entry.
    */
   provenUpperBound:
@@ -172,7 +172,7 @@ export interface VerificationResult {
    */
   identity: { included: false } | { included: true; signers: SignerIdentity[] } | null;
   /**
-   * Packs 2.2 and 2.3: who held the registry's owner key, as Witnium
+   * Packs 2.2 to 2.4: who held the registry's owner key, as Witnium
    * attests it (`none` for pack 2.0 and non-v5 registries). Null when
    * verification stopped before it was checked.
    */

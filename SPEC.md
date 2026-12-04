@@ -177,7 +177,7 @@ production issues them. Pack 2.4 claims its `environment`.
 
 | Pack | Trust `live` | Trust `sandbox` |
 |---|---|---|
-| 2.0, 2.2, 2.3 | as before | fails: "pack 2.3 is production evidence; this trust configuration is for the Witnium sandbox" |
+| 2.0, 2.2, 2.3 | as before | fails, naming the pack's own version: "pack 2.2 is production evidence; this trust configuration is for the Witnium sandbox" |
 | 2.4 `environment: "live"` | as 2.3 | fails: "the pack claims to be production evidence (environment live); this trust configuration is for the Witnium sandbox" |
 | 2.4 `environment: "sandbox"` | fails: "the pack claims to be Witnium SANDBOX evidence (test evidence, no evidentiary value); this trust configuration is production's" | as 2.3, labeled sandbox |
 
@@ -621,11 +621,12 @@ whole hours on the same tree and history leaf, with E(s) discovered from
 Ethereum log positions across every history-bearing contract of a chain. The
 chain API's pack builder emits 2.3 for ChainAnchorV3 inclusions.
 
-Results of 2.0 and 2.2 packs keep the 2.0 shape. Results of 2.3 packs also
-name the anchor entry (`anchor`) in `provenUpperBound`,
+Results of 2.0 and 2.2 packs keep the 2.0 shape. Results of 2.3 and 2.4
+packs also name the anchor entry (`anchor`) in `provenUpperBound`,
 `earliestAuthenticated` and every inclusion; `anchorId` is `null` for a
 ChainAnchorV3 entry. Pack 2.2 (§4.6) adds the owner-custody attestation to
-2.0; the chain API emits it once accounts serves the attestation.
+2.0, and 2.3 and 2.4 keep it; the chain API emits it once accounts serves the
+attestation.
 Identity (§4.5, §8) is the same in all of them: `identityAttestations` is `null` or
 an array, and the result's `identity` is `{included: false}` or
 `{included: true, signers}`.
