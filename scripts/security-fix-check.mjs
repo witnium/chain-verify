@@ -14,10 +14,12 @@
 //      for this ecosystem and package, affects the locked version and names the
 //      candidate as its first patched version;
 //   2. the candidate was published before GitHub reviewed that advisory;
-//   3. npm: no new or changed install scripts and no new dependencies
-//      (dependencies, optional or peer) against the locked version;
-//   4. OSV does not list it as malicious (MAL- entries); an OSV failure fails.
+//   3. OSV does not list it as malicious (MAL- entries); an OSV failure fails.
 // No wait, if also:
+//   4. npm: no new or changed install hooks (preinstall, install, postinstall;
+//      not prepare, which npm does not run for a registry install) and no new
+//      dependencies (dependencies, optional or peer) against the locked
+//      version: those are what a hijacked release adds, so they always wait;
 //   5. its build provenance names the advisory's repository and its subject is
 //      exactly this tarball (npm: the registry's provenance attestation, whose
 //      Sigstore signature registry.npmjs.org verified at publish; that registry
@@ -207,20 +209,7 @@ export async function checkSecurityFix({ ecosystem: eco, pkg, from, to, now = ne
   const repoUrl = (advisory.source_code_location ?? '').replace(/\.git$/, '').replace(/\/$/, '');
   const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)$/.exec(repoUrl)?.[1] ?? null;
 
-  // 3. install scripts and dependencies (npm)
-  if (eco === 'npm') {
-    if (!fromMeta) return no(`${pkg}@${from} is not on the registry: install scripts and dependencies cannot be compared`);
-    const hooks = ['preinstall', 'install', 'postinstall', 'prepare'];
-    const changed = hooks.filter((h) => (meta.scripts?.[h] ?? null) !== (fromMeta.scripts?.[h] ?? null) && meta.scripts?.[h]);
-    if (changed.length) return no(`${to} adds or changes install scripts: ${changed.join(', ')}`);
-    if (meta.hasInstallScript && !fromMeta.hasInstallScript) return no(`${to} has an install script (binding.gyp or hooks) that ${from} has not`);
-    const deps = (m) => new Set(Object.keys({ ...m.dependencies, ...m.optionalDependencies, ...m.peerDependencies }));
-    const before = deps(fromMeta);
-    const added = [...deps(meta)].filter((d) => !before.has(d));
-    if (added.length) return no(`${to} adds dependencies: ${added.join(', ')}`);
-  }
-
-  // 4. OSV
+  // 3. OSV
   const osv = await getJson('https://api.osv.dev/v1/query', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -229,10 +218,25 @@ export async function checkSecurityFix({ ecosystem: eco, pkg, from, to, now = ne
   const mal = (osv?.vulns ?? []).filter((v) => String(v.id).startsWith('MAL-'));
   if (mal.length) return no(`OSV lists ${pkg}@${to} as malicious: ${mal.map((v) => v.id).join(', ')}`);
 
+  // 4. install hooks and dependencies (npm): any addition rules out the no-wait path
+  const mustWait = [];
+  if (eco === 'npm') {
+    if (!fromMeta) return no(`${pkg}@${from} is not on the registry: install hooks and dependencies cannot be compared`);
+    const hooks = ['preinstall', 'install', 'postinstall'];
+    const changed = hooks.filter((h) => (meta.scripts?.[h] ?? null) !== (fromMeta.scripts?.[h] ?? null) && meta.scripts?.[h]);
+    if (changed.length) mustWait.push(`${to} adds or changes install hooks: ${changed.join(', ')}`);
+    if (meta.hasInstallScript && !fromMeta.hasInstallScript) mustWait.push(`${to} has an install script (binding.gyp or hooks) that ${from} has not`);
+    const deps = (m) => new Set(Object.keys({ ...m.dependencies, ...m.optionalDependencies, ...m.peerDependencies }));
+    const before = deps(fromMeta);
+    const added = [...deps(meta)].filter((d) => !before.has(d));
+    if (added.length) mustWait.push(`${to} adds dependencies: ${added.join(', ')} (each must itself pass the 14-day rule)`);
+    notes.push(...mustWait);
+  }
+
   // 5. provenance, or the tarball against the release tag
   let basis = null;
   if (eco === 'npm') {
-    if (meta.dist?.attestations?.url && repo) {
+    if (mustWait.length === 0 && meta.dist?.attestations?.url && repo) {
       try {
         const att = await getJson(meta.dist.attestations.url);
         const prov = (att?.attestations ?? []).find((x) => /slsa\.dev\/provenance/.test(x.predicateType ?? ''));
@@ -252,7 +256,7 @@ export async function checkSecurityFix({ ecosystem: eco, pkg, from, to, now = ne
         notes.push(`provenance unreadable: ${e.message}`);
       }
     }
-    if (!basis && repo) {
+    if (mustWait.length === 0 && !basis && repo) {
       const r = await compareTarballToTag(pkg, to, meta, repo);
       notes.push(r.note);
       if (r.ok) basis = 'tag-match';
